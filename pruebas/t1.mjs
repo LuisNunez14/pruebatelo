@@ -1,0 +1,1 @@
+export default async p=>{const s=n=>p.screenshot({path:`/tmp/shots/${n}.png`});await p.waitForTimeout(2500);await s('a1');await p.mouse.move(195,220);await p.mouse.down();await p.mouse.move(110,222,{steps:4});await p.mouse.up();await p.waitForTimeout(2500);await s('a2');}

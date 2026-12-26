@@ -1,0 +1,5 @@
+export default async p=>{const s=n=>p.screenshot({path:`/tmp/shots/${n}.png`});
+await p.click('#rail button:nth-child(1)');await p.click('#tabs button:nth-child(2)');await p.click('#rail button:nth-child(1)');await p.waitForTimeout(1800);await s('g1');
+await p.click('#nav button:nth-child(3)');await p.click('#me .seg button:nth-child(2)');await p.fill('#b-height','163');await p.fill('#b-weight','58');await p.selectOption('#b-hair','long01');await p.click('#me form button[type=submit]');await p.waitForTimeout(1500);await p.click('#nav button:nth-child(1)');await p.waitForTimeout(1500);await s('g2');
+await p.click('#tabs button:nth-child(5)');await p.click('#rail button:nth-child(3)');await p.click('#tabs button:nth-child(2)');await p.click('#rail button:nth-child(7)');await p.click('#tabs button:nth-child(6)');await p.click('#rail button:nth-child(2)');await p.waitForTimeout(3000);await s('g3');
+await p.click('#nav button:nth-child(3)');await p.locator('#me .danger').last().click();await p.locator('#me .danger').last().click();await p.waitForTimeout(2500);await p.click('#nav button:nth-child(1)');await p.waitForTimeout(1200);await s('g4')}

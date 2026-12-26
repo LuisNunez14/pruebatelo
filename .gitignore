@@ -1,0 +1,6 @@
+node_modules/
+dist/
+/human
+.env*
+*.log
+pruebatelo-copia*.json

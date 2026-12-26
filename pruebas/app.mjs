@@ -1,0 +1,5 @@
+import {createRequire} from 'node:module';import {pathToFileURL} from 'node:url';const {chromium}=createRequire('/opt/node22/lib/node_modules/')('playwright');
+const [,,script,w=390,h=800]=process.argv;const b=await chromium.launch({executablePath:'/usr/bin/google-chrome',chromiumSandbox:true,args:['--use-gl=angle','--use-angle=swiftshader']});
+const ctx=await b.newContext({viewport:{width:+w,height:+h},hasTouch:true,locale:'es-DO'});const p=await ctx.newPage();p.setDefaultTimeout(8000);const ext=[];p.on('request',r=>{if(!/^(http:\/\/127|blob:|data:)/.test(r.url()))ext.push(r.url())});p.on('console',m=>{if(!/GPU stall|GL Driver/.test(m.text()))console.log(m.type(),m.text().slice(0,400))});p.on('pageerror',e=>console.log('ERR',e.stack.slice(0,500)));
+await p.goto('http://127.0.0.1:8099/site/index.html');await p.waitForFunction(()=>window.__ready,null,{timeout:60000}).catch(e=>console.log('no listo'));
+await (await import(pathToFileURL(script))).default(p,ctx);console.log('externas:',ext.length,ext.slice(0,3).join());await b.close();

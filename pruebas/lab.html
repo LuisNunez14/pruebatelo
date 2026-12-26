@@ -1,0 +1,22 @@
+<!DOCTYPE html><script type="importmap">{"imports":{"three":"../site/lib/three.module.min.js"}}</script><body style="margin:0"><canvas id=c></canvas>
+<script type=module>
+import * as T from 'three';import {RoomEnvironment} from '../site/lib/RoomEnvironment.js';import {loadHumanPackage} from '../site/lib/humanforge.js';import {Me} from '../site/avatar.js';
+const q=new URLSearchParams(location.search),mode=q.get('m')||'clothes';
+const r=new T.WebGLRenderer({canvas:c,antialias:true,preserveDrawingBuffer:true});r.setSize(1800,1300,false);r.setScissorTest(true);r.autoClear=false;r.toneMapping=T.ACESFilmicToneMapping;
+const s=new T.Scene();s.background=new T.Color('#cfd2d6');s.environment=new T.PMREMGenerator(r).fromScene(new RoomEnvironment()).texture;s.environmentIntensity=.55;const l=new T.DirectionalLight('#fff',2.4);l.position.set(1.5,3,3);s.add(l);
+const pkg=await loadHumanPackage('../human');const me=new Me(pkg);s.add(me.root);
+const M={sex:q.get('s')||'m',age:23,height:+(q.get('h')||175),weight:+(q.get('w')||74),chest:+q.get('c')||0,waist:0,hips:0,mix:'mixed'};
+let t0=performance.now();const R=await me.setBody(M,{skin:q.get('sk')||'caucasian',hair:q.get('s')=='f'?'long01':'short02',tint:q.get('ti')||'#e8cdb8'});console.log(Math.round(performance.now()-t0)+'ms',JSON.stringify(R.result),JSON.stringify(R.config.weight),R.scale);
+const W={tee:{base:'top',sleeve:.3,length:.7,neck:'redondo',ease:.02,color:'#f2f2ef'},hood:{base:'top',sleeve:1,length:.75,neck:'redondo',ease:.035,fabric:'punto',color:'#5b6470',hood:1,detail:'canguro'},shirt:{base:'top',sleeve:1,length:.8,neck:'camisa',ease:.02,color:'#a9c4e4',detail:'botones'},tank:{base:'top',sleeve:0,length:.65,neck:'amplio',ease:.012,color:'#222'},
+ jean:{base:'bottom',length:1,ease:.012,leg:.96,fabric:'mezclilla',color:'#2f4a70',detail:'jean'},short:{base:'bottom',length:.35,ease:.022,hem:.02,color:'#8a7a5c'},wide:{base:'bottom',length:1,ease:.03,hem:.03,color:'#22252b'},
+ dress:{base:'dress',sleeve:.2,length:.35,neck:'v',ease:.012,hem:.09,color:'#9b2f3f'},skirt:{base:'skirt',length:.3,hem:.07,color:'#39415c'},sock:{base:'sock',length:.45,color:'#eee',fabric:'punto'},cap:{base:'cap',color:'#1d2f4d'},
+ t6:{tpl:'male_casualsuit06',part:'top',color:'#fff'},t3:{tpl:'male_casualsuit03',part:'top'},t5:{tpl:'male_casualsuit05',part:'top'},t1:{tpl:'male_elegantsuit01',part:'top'},tj:{tpl:'male_casualsuit02',part:'bottom'},ts:{tpl:'male_elegantsuit01',part:'bottom'},t2:{tpl:'female_casualsuit02',part:'top'},s1:{proxy:'shoes05'},s2:{proxy:'shoes02',color:'#777'}};
+const Lr={sock:0,jean:1,short:1,wide:1,skirt:1,tj:1,ts:1,cap:2,s1:2,s2:2,dress:2};
+const go=async(L)=>{await me.wear(L.map(k=>({id:k,key:k,layer:k=='t5'||k=='t1'?3:Lr[k]??2,shape:W[k]})))};
+const shot=(i,cols,rows,cam)=>{const w=1800/cols,h=1300/rows,x=(i%cols)*w,y=1300-h*(Math.floor(i/cols)+1);const k=new T.PerspectiveCamera(cam.fov||20,w/h,.1,20);k.position.set(...cam.p);k.lookAt(...cam.t);r.setViewport(x,y,w,h);r.setScissor(x,y,w,h);r.render(s,k)};
+const sets=[['tee','jean','sock','s1'],['hood','wide','sock','s1'],['shirt','ts','sock','s2'],['tank','short','sock','s1'],['t6','tj','s1'],['t3','jean','s2'],['t5','tj','s1','cap'],['dress'],['tee','skirt','s1']];
+const A=n=>{const a=n*Math.PI/180;return{p:[Math.sin(a)*5.6,1.1,Math.cos(a)*5.6],t:[0,.9,0]}};
+if(mode=='clothes'){let i=0;for(const S of sets){await go(S);me.pose='natural';me.cur=null;me.update(.01);shot(i,9,2,A(22));shot(i+9,9,2,A(200));i++}}
+if(mode=='pose'){await go((q.get('o')||'tee,jean,sock,s1').split(','));let i=0;for(const p of['natural','cadera','bolsillos','cruzados','saludo','sentado'])for(const a of[10,80]){me.pose=p;me.cur=null;me.t=.3;me.update(.001);shot(i++,12,2,A(a))}for(let k=0;k<12;k++){me.pose='caminar';me.cur=null;me.t=1.08*k/12;me.update(0);shot(i++,12,2,A(75))}}
+if(mode=='zoom'){await go((q.get('o')||'tee,jean,sock,s1').split(','));me.pose=q.get('p')||'natural';me.cur=null;me.update(.01);const a=+(q.get('a')||20)*Math.PI/180,y=+(q.get('y')||1.2),d=+(q.get('d')||3);shot(0,1,1,{p:[Math.sin(a)*d,y,Math.cos(a)*d],t:[0,y,0]})}
+document.title='done'</script>

@@ -1,0 +1,10 @@
+<!DOCTYPE html><script type="importmap">{"imports":{"three":"../site/lib/three.module.min.js"}}</script><body style="margin:0"><canvas id=c width=1800 height=1300></canvas>
+<script type=module>
+import * as T from 'three';import {RoomEnvironment} from '../site/lib/RoomEnvironment.js';import * as H from '../site/lib/humanforge.js';
+const r=new T.WebGLRenderer({canvas:c,antialias:true,preserveDrawingBuffer:true});r.setSize(1800,1300,false);r.setScissorTest(true);r.autoClear=false;
+const s=new T.Scene();s.background=new T.Color('#ddd');s.environment=new T.PMREMGenerator(r).fromScene(new RoomEnvironment()).texture;const l=new T.DirectionalLight('#fff',2);l.position.set(1,2,3);s.add(l);
+const pkg=await H.loadHumanPackage('../human');const a=new H.HumanAvatar(pkg);s.add(a.group);
+const L=pkg.manifest.proxies.filter(p=>p.kind=='clothes'&&/^(male|shoes)/.test(p.id)).map(p=>p.id);
+let i=0;for(const id of L){await a.setConfig({gender:1,clothes:[id],hair:'short02',skin:'young_caucasian_male'});
+const w=200,h=430,x=(i%9)*w,y=1300-h*(Math.floor(i/9)+1);const cam=new T.PerspectiveCamera(20,w/h,.1,20);cam.position.set(1.5,1,5.3);cam.lookAt(0,.88,0);r.setViewport(x,y,w,h);r.setScissor(x,y,w,h);r.render(s,cam);i++}
+document.title='done'</script>
