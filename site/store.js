@@ -1,9 +1,11 @@
 // Guardado local (IndexedDB). Nada de esto sale del navegador.
+// DRAFT y OFICIAL comparten dirección en GitHub: cada una usa su propia base para no tocar los datos de la otra.
+const NAME = /\/draft\//.test(location.pathname) ? 'pruebatelo-draft' : 'pruebatelo';
 let db = null; const mem = { kv: new Map(), items: new Map() };
 export let persistent = false;
 export async function open() {
   try {
-    db = await new Promise((ok, no) => { const r = indexedDB.open('pruebatelo', 1); r.onupgradeneeded = () => { r.result.createObjectStore('kv'); r.result.createObjectStore('items', { keyPath: 'id' }); }; r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); r.onblocked = () => no(new Error('bloqueada')); setTimeout(() => no(new Error('sin respuesta')), 4000); });
+    db = await new Promise((ok, no) => { const r = indexedDB.open(NAME, 1); r.onupgradeneeded = () => { r.result.createObjectStore('kv'); r.result.createObjectStore('items', { keyPath: 'id' }); }; r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); r.onblocked = () => no(new Error('bloqueada')); setTimeout(() => no(new Error('sin respuesta')), 4000); });
     persistent = true; navigator.storage?.persist?.().catch(() => {});
   } catch { db = null; }
 }

@@ -1,14 +1,16 @@
 #!/bin/bash
-# Pone la versión de la rama oficial en gh-pages, de donde la toma GitHub Pages.
+# Pone una versión en gh-pages, de donde la toma GitHub Pages: oficial en la raíz, draft en draft/.
+# Uso: tools/publicar-github.sh oficial|draft (desde la rama del mismo nombre). No toca la otra versión.
 set -e
-cd "$(dirname "$0")/.."
-[ "$(git branch --show-current)" = oficial ] || { echo "Cambia primero a la rama oficial"; exit 1; }
+cd "$(dirname "$0")/.."; v="$1"
+case "$v" in draft|oficial) ;; *) echo "Uso: $0 draft|oficial"; exit 1;; esac
+[ "$(git branch --show-current)" = "$v" ] || { echo "Cambia primero a la rama $v"; exit 1; }
 [ -z "$(git status --porcelain)" ] || { echo "Hay cambios sin guardar"; exit 1; }
-tools/preparar.sh oficial && touch dist/oficial/.nojekyll
+tools/preparar.sh "$v"
 t=$(mktemp -d); trap 'git worktree remove --force "$t/w"; rm -rf "$t"' EXIT
-git fetch -q origin
-if git show-ref -q refs/remotes/origin/gh-pages; then git worktree add -q -B gh-pages "$t/w" origin/gh-pages
-else git worktree add -q --detach "$t/w" && git -C "$t/w" checkout -q --orphan gh-pages; fi
-git -C "$t/w" rm -rfq . ; cp -r dist/oficial/. "$t/w/"; git -C "$t/w" add -A
-git -C "$t/w" diff --cached --quiet || git -C "$t/w" commit -qm "Versión oficial $(git rev-parse --short HEAD)"
+git fetch -q origin; git worktree add -q -B gh-pages "$t/w" origin/gh-pages
+if [ "$v" = draft ]; then rm -rf "$t/w/draft"; mkdir "$t/w/draft"; cp -r dist/draft/. "$t/w/draft/"
+else find "$t/w" -mindepth 1 -maxdepth 1 ! -name .git ! -name draft -exec rm -rf {} +; cp -r dist/oficial/. "$t/w/"; touch "$t/w/.nojekyll"; fi
+git -C "$t/w" add -A
+git -C "$t/w" diff --cached --quiet || git -C "$t/w" commit -qm "Versión $v $(git rev-parse --short HEAD)"
 git push -u origin gh-pages

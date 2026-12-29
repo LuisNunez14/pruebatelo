@@ -11,7 +11,8 @@ Las fotos y medidas se guardan solo en el navegador (IndexedDB). La app no enví
 | `draft` | Los cambios nuevos se prueban aquí primero. La página muestra la etiqueta DRAFT. |
 
 La rama `gh-pages` contiene la versión oficial lista para GitHub Pages: https://luisnunez14.github.io/pruebatelo/
-Se actualiza con `tools/publicar-github.sh`.
+La carpeta `draft/` de esa rama es la versión DRAFT: https://luisnunez14.github.io/pruebatelo/draft/
+Se actualiza con `tools/publicar-github.sh oficial|draft`, cada una sin tocar la otra.
 
 Cada página guarda sus propios datos en el navegador. Para pasar datos de una a otra: **Yo**, descargar copia, y abrirla en la otra.
 
