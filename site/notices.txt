@@ -72,3 +72,6 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 Face landmark to vertex map: derived from MediaPipe's canonical face model, Apache License 2.0 (https://www.apache.org/licenses/LICENSE-2.0).
+
+
+Clothes finder: BodyPix model and code (@tensorflow-models/body-pix 2.2.1) and TensorFlow.js 3.21, Copyright Google LLC, Apache License 2.0 (https://www.apache.org/licenses/LICENSE-2.0).

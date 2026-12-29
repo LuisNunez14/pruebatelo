@@ -47,6 +47,10 @@ const ZOOMY = { head: 0.90, top: 0.70, bottom: 0.34, ankle: 0.12, feet: 0.08 }, 
 function aim() {
   const H = body.height / 100, seat = pose === 'sentado' ? 0.75 : 1, full = H * 1.2 * (0.9 + 0.1 * seat), near = { head: 0.55, top: 0.95, bottom: 1.15, ankle: 0.6, feet: 0.5 }[zoneOf(cat)];
   const span = full + (near - full) * zoom, y = H * 0.475 + (H * ZOOMY[zoneOf(cat)] - H * 0.475) * zoom, wide = Math.max(span, (1.0 + (0.5 - 1.0) * zoom) / cam.aspect), d = wide / 2 / Math.tan(cam.fov * Math.PI / 360);
+  if (page === 'outfit') { // la persona entera entre los botones de arriba y los de abajo
+    const h = Math.max(1, $('stage').clientHeight), top = 64, low = ($('oBottom').offsetHeight || 130) + 14, m = H * (pose === 'saludo' ? 1.12 : 1.03) / Math.max(120, h - top - low), sp = Math.max(m * h, 0.8 / cam.aspect), u = sp / h, dd = sp / 2 / Math.tan(cam.fov * Math.PI / 360), cy = H * 0.5 + (top - low) / 2 * u;
+    cam.position.set(0, cy, dd); cam.lookAt(0, cy, 0); return;
+  }
   cam.position.set(0, y + 0.12 * (1 - zoom), d); cam.lookAt(0, y, 0);
 }
 let last = 0;
@@ -85,7 +89,7 @@ async function toWear(it) {
   if (it.len !== undefined && 'length' in s) s.length = it.len; if (it.slv !== undefined && s.sleeve > 0) s.sleeve = it.slv;
   if (s.tpl && it.fabric === d.shape.fabric) delete s.fabric; if (s.tpl && !it.usePhoto) delete s.fabric;
   const f = fitOf(it); if (f) { const e = (s.room ? f.n - s.room : f.n) / 100 / (2 * Math.PI); s.ease = s.tpl ? Math.max(-0.006, Math.min(0.06, e)) : Math.max(0.004, Math.min(0.08, e)); }
-  if (!s.proxy) s.photo = await photoTex(it);
+  if (!s.proxy) s.photo = await photoTex(it); if (it.torso) s.torso = 1;
   return { id: it.id, key: it.id + (it.rev ?? 0) + JSON.stringify([s.ease, s.length, s.color]), layer: d.layer, shape: s };
 }
 async function dress() {
@@ -101,7 +105,7 @@ function pick(id, quiet) {
   if (id && list.find((i) => i.id === id)?.cat === 'vestido') { /* el vestido oculta camisa y pantalón mientras está puesto */ } else if (id && (cat === 'camisa' || cat === 'pantalon')) delete worn.vestido;
   if (id) worn[cat] = id; else delete worn[cat]; lastTouch = performance.now();
   const it = list.find((i) => i.id === id); if (!quiet) { $('badge').textContent = it ? nameOf(it) : W.none; $('badge').classList.add('on'); clearTimeout(pick.t); pick.t = setTimeout(() => $('badge').classList.remove('on'), 1300); }
-  drawRail(); save(); return dress().catch((e) => { console.error(e); toast('failed'); });
+  drawRail(); if (page === 'outfit') drawOutfit(); save(); return dress().catch((e) => { console.error(e); toast('failed'); });
 }
 function step(d) {
   const l = inCat(cat); if (!l.length) return; const opts = [...(['camisa', 'pantalon'].includes(cat) ? [] : [null]), ...l.map((i) => i.id)], i = Math.max(0, opts.indexOf(worn[cat] ?? null));
@@ -118,9 +122,9 @@ function gestures() {
     return t > 0.86 ? 'head' : t > 0.5 ? 'top' : t > 0.16 ? 'bottom' : t > 0.06 ? 'ankle' : 'feet';
   };
   s.addEventListener('pointerdown', (e) => { if (e.target.closest('button') || !me?.rest) return; s.setPointerCapture(e.pointerId); P.set(e.pointerId, e); g = { x: e.clientX, y: e.clientY, z: spot(e), yaw: yawTo, zoom: zoomTo, d: 0 }; if (P.size === 2) { const [a, b] = [...P.values()]; g.d = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY); } });
-  s.addEventListener('pointermove', (e) => { if (!P.has(e.pointerId) || !g) return; P.set(e.pointerId, e); if (P.size === 2 && g.d) { const [a, b] = [...P.values()]; zoomTo = Math.min(1, Math.max(0, g.zoom + (Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) / g.d - 1))); drawViews(); return; } if (!g.d && !g.z) yawTo = g.yaw + (e.clientX - g.x) * 0.011; });
+  s.addEventListener('pointermove', (e) => { if (!P.has(e.pointerId) || !g) return; P.set(e.pointerId, e); if (P.size === 2 && g.d) { const [a, b] = [...P.values()]; zoomTo = Math.min(1, Math.max(0, g.zoom + (Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) / g.d - 1))); drawViews(); return; } if (page === 'outfit') { if (!g.d) dragOutfit(e.clientX - g.x); return; } if (!g.d && !g.z) yawTo = g.yaw + (e.clientX - g.x) * 0.011; });
   const up = (e) => {
-    if (!P.delete(e.pointerId) || !g) return; const dx = e.clientX - g.x, dy = e.clientY - g.y; const was = g; if (P.size) return; g = null;
+    if (!P.delete(e.pointerId) || !g) return; const dx = e.clientX - g.x, dy = e.clientY - g.y; const was = g; if (P.size) return; g = null; if (page === 'outfit') return endOutfit(was.d || e.type === 'pointercancel' ? 0 : dx, dy, was.d ? null : was.z);
     if (was.d || !was.z || e.type === 'pointercancel') return drawViews();
     if (zoneOf(cat) !== was.z) { const c = cats().find((k) => ZONE[k] === was.z && (k !== 'chaqueta')); if (c) { cat = c; drawTabs(); } }
     if (Math.abs(dx) > 36 && Math.abs(dx) > Math.abs(dy) * 1.2) step(dx < 0 ? 1 : -1); else { drawTabs(); drawRail(); }
@@ -128,7 +132,8 @@ function gestures() {
   s.addEventListener('pointerup', up); s.addEventListener('pointercancel', up);
   s.addEventListener('wheel', (e) => { e.preventDefault(); zoomTo = Math.min(1, Math.max(0, zoomTo - e.deltaY * 0.002)); drawViews(); }, { passive: false });
   $('prev').onclick = () => step(-1); $('next').onclick = () => step(1);
-  addEventListener('keydown', (e) => { if (page !== 'mirror' || $('sheet').open || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return; if (e.key === 'ArrowLeft') step(-1); if (e.key === 'ArrowRight') step(1); });
+  $('oBack').onclick = () => go('mirror'); $('oTurn').onclick = () => { yawTo += Math.PI / 2; };
+  addEventListener('resize', () => page === 'outfit' && setTimeout(placeOutfit, 60)); addEventListener('keydown', (e) => { if (page === 'outfit' && !$('sheet').open) { if (e.key === 'ArrowLeft') stepOutfit(-1); if (e.key === 'ArrowRight') stepOutfit(1); if (e.key === 'Escape') go('mirror'); return; } if (page !== 'mirror' || $('sheet').open || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return; if (e.key === 'ArrowLeft') step(-1); if (e.key === 'ArrowRight') step(1); });
 }
 
 // ------------------------------------------------------------------ espejo
@@ -141,7 +146,7 @@ const POSES = ['natural', 'caminar', 'bolsillos', 'cadera', 'cruzados', 'saludo'
 const drawPoses = () => $('poses').replaceChildren(...POSES.map((p) => el('button', { type: 'button', 'aria-pressed': p === pose, onclick: () => { pose = p; drawPoses(); save(); } }, W[p])));
 const drawTabs = () => { $('tabs').replaceChildren(...cats().filter((c) => CATS.includes(c) || inCat(c).length).map((c) => el('button', { type: 'button', role: 'tab', 'aria-selected': c === cat, onclick: () => { cat = c; drawTabs(); drawRail(); save(); } }, catName(c)))); $('tabs').querySelector('[aria-selected=true]')?.scrollIntoView({ inline: 'center', block: 'nearest' }); };
 const urls = new Map();
-const urlOf = (it) => { const b = it.pic ?? thumbs.get(it.id + (it.rev ?? 0)); if (!b) return null; if (typeof b === 'string') return b; const k = it.id + (it.rev ?? 0); if (!urls.has(k)) urls.set(k, URL.createObjectURL(b)); return urls.get(k); };
+const urlOf = (it, real) => { const b = (it.split && !real && thumbs.get(it.id + (it.rev ?? 0))) || (it.pic ?? thumbs.get(it.id + (it.rev ?? 0))); if (!b) return null; if (typeof b === 'string') return b; const k = it.id + (it.rev ?? 0); if (!urls.has(k)) urls.set(k, URL.createObjectURL(b)); return urls.get(k); };
 const picOf = (it) => { const u = urlOf(it); return u ? el('img', { src: u, alt: '' }) : el('i', { style: `background:${/^#[0-9a-f]{6}$/i.test(it.color) ? it.color : '#999'}` }); };
 function drawRail() {
   const l = inCat(cat), on = list.find((i) => i.id === worn[cat]), left = $('rail').scrollLeft, same = $('rail').dataset.cat === cat; $('rail').dataset.cat = cat;
@@ -156,21 +161,21 @@ async function keep(it) { try { await store.put(it); return true; } catch { toas
 // ------------------------------------------------------------------ miniaturas
 const thumbs = new Map(); let idleThumb = false, busyThumb = false, rt;
 async function nextThumb() {
-  if (busyThumb) return; const it = [...inCat(cat), ...(page === 'closet' ? list : [])].find((i) => !i.pic && SHAPES[i.shape]?.shape && !thumbs.has(i.id + (i.rev ?? 0))); if (!it) { return; }
+  if (busyThumb) return; const it = [...inCat(cat), ...(page === 'closet' ? list : [])].find((i) => (!i.pic || i.split) && SHAPES[i.shape]?.shape && !thumbs.has(i.id + (i.rev ?? 0))); if (!it) { return; }
   busyThumb = true; const k = it.id + (it.rev ?? 0);
   try {
     const w = await toWear(it), sc = new T.Scene(); sc.environment = scene.environment; sc.environmentIntensity = 0.35; const l = new T.DirectionalLight('#fff', 1.7); l.position.set(1, 2, 3); sc.add(l);
     let mesh;
     if (w.shape.proxy) { const meta = me.pkg.manifest.proxies.find((p) => p.id === w.shape.proxy), inst = await me.av.loadProxy(`clothes-${meta.id}`); inst.meta = meta; mesh = shoeStill(inst); } else { const m = await me.make(w, null); mesh = new T.Mesh(m.mesh.geometry, m.mesh.material); }
     sc.add(mesh); const b = new T.Box3(), pp = mesh.geometry.attributes.position, vv = new T.Vector3(); for (const i of mesh.geometry.index.array) b.expandByPoint(vv.fromBufferAttribute(pp, i)); const c = b.getCenter(new T.Vector3()), s = b.getSize(new T.Vector3()), shoe = !!w.shape.proxy && /shoes/.test(w.shape.proxy);
-    const S = 192, q = new T.PerspectiveCamera(18, 0.86, 0.05, 20), h = Math.max(s.y, s.x / 0.86) * 1.12, d = h / 2 / Math.tan(9 * Math.PI / 180) + s.z / 2; q.position.set(c.x + (shoe ? d * 0.5 : d * 0.12), c.y + (shoe ? d * 0.5 : 0.02), c.z + d * (shoe ? 0.75 : 1)); q.lookAt(c);
+    const S = 288, q = new T.PerspectiveCamera(18, 0.86, 0.05, 20), h = Math.max(s.y, s.x / 0.86) * 1.12, d = h / 2 / Math.tan(9 * Math.PI / 180) + s.z / 2; q.position.set(c.x + (shoe ? d * 0.5 : d * 0.12), c.y + (shoe ? d * 0.5 : 0.02), c.z + d * (shoe ? 0.75 : 1)); q.lookAt(c);
     rt ??= new T.WebGLRenderTarget(Math.round(S * 0.86), S, { samples: 4 }); const p = R.getRenderTarget(); R.setRenderTarget(rt); R.clear(); R.render(sc, q);
     const px = new Uint8Array(rt.width * rt.height * 4); R.readRenderTargetPixels(rt, 0, 0, rt.width, rt.height, px); R.setRenderTarget(p);
     const cv = document.createElement('canvas'); cv.width = rt.width; cv.height = rt.height; const im = new ImageData(cv.width, cv.height), row = cv.width * 4;
     for (let y = 0; y < cv.height; y++) for (let x = 0; x < row; x += 4) { const a = (cv.height - 1 - y) * row + x, o = y * row + x, al = px[a + 3] / 255; for (let j = 0; j < 3; j++) { const v = Math.min(1, px[a + j] / 255 / (al || 1)); im.data[o + j] = 255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055); } im.data[o + 3] = px[a + 3]; }
     cv.getContext('2d').putImageData(im, 0, 0); thumbs.set(k, cv.toDataURL('image/png'));
     mesh.geometry.dispose(); mesh.material.dispose();
-    for (const n of document.querySelectorAll('[data-t]')) if (n.dataset.t === it.id) n.replaceChildren(picOf(it)); if (it.cat === cat) drawRail();
+    for (const n of document.querySelectorAll('[data-t]')) if (n.dataset.t === it.id) n.replaceChildren(picOf(it)); if (it.cat === cat) drawRail(); if (page === 'outfit') drawOutfit();
   } catch (e) { console.warn('miniatura', e.message); thumbs.set(k, null); }
   busyThumb = false;
 }
@@ -178,6 +183,61 @@ function shoeStill(inst) {
   const P = me.P, g = inst.mesh.geometry, p = g.attributes.position, s = inst.meta.scale.map(([a, b, d], k) => Math.abs(P[a * 3 + k] - P[b * 3 + k]) / d);
   for (let i = 0; i < p.count; i++) for (let k = 0; k < 3; k++) p.array[i * 3 + k] = [0, 1, 2].reduce((q, j) => q + inst.refw[i * 3 + j] * P[inst.refs[i * 3 + j] * 3 + k], 0) + inst.offs[i * 3 + k] * s[k];
   if (/shoes/.test(inst.meta.id)) me.shoeOnly(g); g.computeVertexNormals(); return new T.Mesh(g, inst.mesh.material);
+}
+
+// ------------------------------------------------------------------ outfit: la persona en toda la pantalla
+let from = 'all'; const HANGER = 'M12 8a2 2 0 1 1 2-2M12 8v2L3 17h18l-9-7', ORDER = { own: 0, web: 1, sample: 2 };
+/** Prendas del tipo elegido, primero las del closet, luego las de internet y al final los ejemplos. `null` es ir sin esa prenda. */
+const outfitList = () => { const l = inCat(cat).filter((i) => from === 'all' || i.origin === from).sort((a, b) => ORDER[a.origin] - ORDER[b.origin]); return [...(['camisa', 'pantalon'].includes(cat) || !l.length ? [] : [null]), ...l]; };
+const mark = (it) => el('span', { className: 'from ' + it.origin }, it.origin === 'sample' ? null : icon(it.origin === 'own' ? HANGER : HEART), it.origin === 'own' ? W.inCloset : it.origin === 'web' ? W.liked : W.sample);
+const outfitAt = () => { const l = outfitList(), i = l.findIndex((q) => (q?.id ?? null) === (worn[cat] ?? null)); return { l, i, prev: i < 0 ? undefined : l[i - 1], next: i < 0 ? l.find(Boolean) : l[i + 1] }; };
+function drawOutfit() {
+  const { l, i, prev, next } = outfitAt(), on = list.find((q) => q.id === worn[cat]);
+  $('oFrom').replaceChildren(...[['all', W.all], ['own', W.mine], ['web', W.online]].map(([k, n]) => el('button', { type: 'button', className: k, 'aria-pressed': from === k, onclick: () => { from = k; drawOutfit(); } }, k !== 'all' && icon(k === 'own' ? HANGER : HEART), n)));
+  for (const [id, it, d] of [['oL', prev, -1], ['oR', next, 1]]) { const b = $(id); b.hidden = it === undefined; if (b.hidden) continue; b.className = 'peek ' + (it?.origin ?? ''); b.style.setProperty('--dx', '0px'); b.setAttribute('aria-label', `${d < 0 ? W.prev : W.next}: ${it ? nameOf(it) : W.none}`); b.onclick = () => stepOutfit(d); b.replaceChildren(...[it ? el('span', { 'data-t': it.id, style: 'display:contents' }, picOf(it)) : el('span', { className: 'none' }, icon('M5 5l14 14M19 5L5 19')), it && it.origin !== 'sample' ? el('span', { className: 'tag' }, icon(it.origin === 'own' ? HANGER : HEART)) : null].filter(Boolean)); }
+  $('oName').replaceChildren(...(l.length ? [el('b', {}, on ? nameOf(on) : W.none), el('span', {}, on ? mark(on) : null, i >= 0 ? say('count', { n: i + 1, t: l.length }) : null)] : [el('b', {}, W.emptyHere), el('button', { type: 'button', className: 'main', onclick: () => editor(null, cat) }, W.add)]));
+  $('oCats').replaceChildren(...cats().filter((c) => CATS.includes(c) || inCat(c).length).map((c) => el('button', { type: 'button', className: 'chip', 'aria-pressed': c === cat, onclick: () => { cat = c; drawOutfit(); save(); } }, catName(c)))); $('oCats').querySelector('[aria-pressed=true]')?.scrollIntoView({ inline: 'center', block: 'nearest' });
+  placeOutfit(); requestAnimationFrame(placeOutfit);
+}
+function placeOutfit() { if (!me?.lm || page !== 'outfit') return; aim(); cam.updateMatrixWorld(); const h = $('stage').clientHeight, v = new T.Vector3(0, body.height / 100 * ZOOMY[zoneOf(cat)], 0).project(cam); $('outfit').style.setProperty('--y', Math.max(150, Math.min(h - 210, (1 - v.y) / 2 * h)) + 'px'); }
+function dragOutfit(dx) { const { prev, next } = outfitAt(), stop = (dx > 0 ? prev : next) === undefined, m = stop ? dx * 0.18 : dx; for (const id of ['oL', 'oR']) { $(id).classList.add('drag'); $(id).style.setProperty('--dx', m + 'px'); } }
+function stepOutfit(d) { const { prev, next } = outfitAt(), it = d < 0 ? prev : next; if (it === undefined) return drawOutfit(); pick(it?.id ?? null, true); }
+function endOutfit(dx, dy, z) {
+  for (const id of ['oL', 'oR']) { $(id).classList.remove('drag'); $(id).style.setProperty('--dx', '0px'); }
+  if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.2) return stepOutfit(dx < 0 ? 1 : -1);
+  if (z && Math.abs(dx) < 10 && Math.abs(dy) < 10 && zoneOf(cat) !== z) { const c = cats().find((k) => ZONE[k] === z); if (c) { cat = c; drawOutfit(); save(); } }
+}
+
+// ------------------------------------------------------------------ una foto, varias prendas
+/** Busca a la persona en la foto y muestra cada prenda por separado. Devuelve false si no hay varias que mostrar. */
+async function pieces(photo, back, origin = 'own', old) {
+  let r; try { const { split, describe } = await import('./split.js'); r = await split(photo, (k) => { const s = $('f-wait'); if (s) s.textContent = W['wait_' + k]; }); if (!r) return false; review(r.pieces, describe, photo, back, origin, old); return true; } catch (e) { console.warn('separar', e.message); return false; }
+}
+function review(ps, describe, photo, back, origin, old) {
+  const rows = ps.map((p, n) => {
+    const auto = () => describe(p.shape, p.color, lang, p.pattern, p.noun), name = el('input', { id: 'r-n' + n, value: auto(), maxLength: 80, 'aria-label': W.name, oninput: () => { p.own = 1; } }), use = el('input', { id: 'r-u' + n, type: 'checkbox', checked: true, 'aria-label': W.keepIt, onchange: () => { row.classList.toggle('no', !use.checked); count(); } });
+    const re = () => { if (!p.own) name.value = auto(); }, shape = el('select', { id: 'r-s' + n, 'aria-label': W.shape, onchange: () => { p.shape = shape.value; delete p.noun; delete p.len; re(); } }, ...SHAPE_KEYS.filter((k) => k !== 'flat').map((k) => el('option', { value: k }, W[k]))); shape.value = p.shape;
+    const color = el('input', { id: 'r-c' + n, type: 'color', value: p.color, 'aria-label': W.color, oninput: () => { p.color = color.value; re(); } }), row = el('div', { className: 'piece' }, el('label', { className: 'pic', htmlFor: 'r-u' + n }, p.pic, use), el('div', {}, name, el('div', { className: 'mini' }, shape, color), p.tex && el('label', { className: 'check', htmlFor: 'r-p' + n }, el('input', { id: 'r-p' + n, type: 'checkbox', checked: !!p.print, onchange: (e) => { p.print = e.target.checked; } }), W.print)));
+    return { p, name, use, row };
+  });
+  const go1 = el('button', { type: 'button', className: 'main', onclick: async () => {
+    const l = rows.filter((q) => q.use.checked); if (!l.length) return; go1.disabled = true; const o = document.querySelector('[name=r-origin]:checked').value, made = [];
+    try { for (const { p, name } of l) { const d = { id: 'p-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), cat: SHAPES[p.shape].cat, shape: p.shape, name: name.value.trim() || describe(p.shape, p.color, lang), color: p.color, origin: o, split: 1, pic: await blob(p.pic, 'image/png'), m: {}, rev: 0, usePhoto: !!p.tex && !!p.print }; if (p.tex) { d.tex = await blob(p.tex, 'image/jpeg', 0.9); d.torso = 1; } if (p.len !== undefined) d.len = p.len; await store.put(d); made.push(d); } } catch { await Promise.all(made.map((d) => store.del(d.id).catch(() => {}))); go1.disabled = false; return toast('saveFail'); }
+    list.push(...made); if (old && $('r-old')?.checked) { await store.del(old.id).catch(() => {}); list = list.filter((q) => q.id !== old.id); if (worn[old.cat] === old.id) delete worn[old.cat]; }
+    if (made.some((d) => ['camisa', 'pantalon', 'chaqueta'].includes(d.cat))) { delete worn.vestido; if (made.some((d) => d.cat === 'camisa')) delete worn.chaqueta; } for (const d of made) worn[d.cat] = d.id;
+    cat = made[0].cat; shut(); go('mirror'); $('toast').textContent = ''; toast(say('savedN', { n: made.length })); save(); await dress(); dirty = true;
+  } });
+  const count = () => { const n = rows.filter((q) => q.use.checked).length; go1.textContent = say(n === 1 ? 'keep1' : 'keepN', { n }); go1.disabled = !n; }; count();
+  sheet(el('h2', {}, say(ps.length === 1 ? 'found1' : 'foundN', { n: ps.length })), el('p', { className: 'soft' }, W.foundTip), el('div', { className: 'pieces' }, rows.map((q) => q.row)),
+    el('fieldset', {}, el('legend', {}, W.origin), el('div', { className: 'seg' }, ['own', 'web'].map((o) => el('label', { className: 'check' }, el('input', { type: 'radio', name: 'r-origin', value: o, checked: o === origin }), o === 'own' ? W.inCloset : W.liked)))), old && el('label', { className: 'check', htmlFor: 'r-old' }, el('input', { id: 'r-old', type: 'checkbox', checked: false }), say('dropOld', { n: nameOf(old) })),
+    el('div', { className: 'acts', style: 'margin-top:12px' }, go1, back && el('button', { type: 'button', className: 'second', onclick: back }, W.single), el('button', { type: 'button', className: 'second', onclick: shut }, W.cancel)));
+}
+/** Buscar una prenda parecida: solo sale el texto, y solo al tocar el botón. */
+async function finder(it) {
+  const { describe } = await import('./split.js'), who = body.sex === 'f' ? W.forWoman : W.forMan, base = it.names || it.split ? nameOf(it) : describe(it.shape, it.color, lang) || nameOf(it), shoe = it.cat === 'zapatos';
+  const q = el('input', { id: 'q-text', value: `${base} ${who}`, maxLength: 120, oninput: () => set() }), a = (t, c) => el('a', { className: 'btn ' + c, target: '_blank', rel: 'noopener noreferrer' }, t), shop = a(W.findShop, 'main'), near = a(W.findNear, 'second');
+  const set = () => { const t = encodeURIComponent(q.value.trim().slice(0, 120)); shop.href = `https://www.google.com/search?udm=28&q=${t}`; near.href = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(shoe ? W.shoeStore : W.clothStore)}`; }; set();
+  sheet(el('h2', {}, W.find), el('label', { htmlFor: 'q-text' }, W.findText, q), el('p', { className: 'soft', style: 'margin-top:8px' }, W.findTip), el('div', { className: 'acts' }, shop, near, el('button', { type: 'button', className: 'second', onclick: () => detail(it) }, W.back2)));
 }
 
 // ------------------------------------------------------------------ armario
@@ -189,9 +249,9 @@ function drawCloset() {
 }
 const sheet = (...k) => { const d = $('sheet'); d.replaceChildren(el('div', {}, ...k)); if (!d.open) d.showModal(); d.scrollTop = 0; }, shut = () => $('sheet').close();
 function detail(it) {
-  const on = worn[it.cat] === it.id, row = (k, v) => v ? el('p', {}, el('b', {}, W[k] + ': '), v) : null, u = urlOf(it), link = /^https:\/\//i.test(it.link ?? '') ? it.link : null;
+  const on = worn[it.cat] === it.id, row = (k, v) => v ? el('p', {}, el('b', {}, W[k] + ': '), v) : null, u = urlOf(it, true), link = /^https:\/\//i.test(it.link ?? '') ? it.link : null;
   sheet(el('h2', {}, nameOf(it)), u && el('img', { className: 'shot', src: u, alt: '' }), el('p', { className: 'soft', style: 'margin-top:10px' }, [it.origin === 'sample' ? W.sample : it.origin === 'web' ? W.web : W.own, it.fav && W.fav, it.buy && W.buy].filter(Boolean).join(' · ')), row('shop', it.shop), row('price', it.price), row('size', it.size), row('notes', it.notes), el('p', {}, fitText(it)), link && el('p', {}, el('a', { href: link, target: '_blank', rel: 'noopener noreferrer' }, W.open)),
-    el('div', { className: 'acts' }, el('button', { type: 'button', className: 'main', onclick: () => { cat = it.cat; shut(); go('mirror'); pick(on ? null : it.id); drawTabs(); } }, on ? W.takeoff : W.wear), el('button', { type: 'button', className: 'second', onclick: () => editor(it) }, W.edit), el('button', { type: 'button', className: 'second', onclick: shut }, W.close)));
+    el('div', { className: 'acts' }, el('button', { type: 'button', className: 'main', onclick: () => { cat = it.cat; shut(); go('mirror'); pick(on ? null : it.id); drawTabs(); } }, on ? W.takeoff : W.wear), it.shape !== 'flat' && el('button', { type: 'button', className: 'second', onclick: () => finder(it) }, W.find), el('button', { type: 'button', className: 'second', onclick: () => editor(it) }, W.edit), it.pic && !it.split && el('button', { type: 'button', className: 'second', id: 'f-wait', onclick: async (e) => { const b = e.currentTarget; b.disabled = true; try { if (await pieces(await readPhoto(it.pic, 1400), null, it.origin === 'web' ? 'web' : 'own', it)) return; } catch { /* foto dañada */ } b.disabled = false; b.textContent = W.splitIt; toast('noPerson'); } }, W.splitIt), el('button', { type: 'button', className: 'second', onclick: shut }, W.close)));
 }
 
 // ------------------------------------------------------------------ foto de la prenda
@@ -221,7 +281,7 @@ function cutout(c) {
 
 // ------------------------------------------------------------------ agregar o editar
 const SHAPE_KEYS = Object.keys(SHAPES), FABRICS = ['algodon', 'punto', 'mezclilla', 'cuero', 'tecnica'];
-function editor(it, forCat) {
+function editor(it, forCat, single) {
   const isNew = !it, d = it ? { ...it, m: { ...it.m } } : { id: 'p-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), cat: forCat ?? 'camisa', shape: SHAPE_KEYS.find((k) => SHAPES[k].cat === forCat) ?? 'tee', origin: 'own', color: '#3b4a63', usePhoto: true, m: {}, rev: 0 };
   const inp = (id, label, props = {}, tip) => el('label', { htmlFor: id }, W[label], el('input', { id, value: d[id] ?? '', ...props }), tip && el('small', {}, W[tip]));
   const typeSel = el('select', { id: 'f-cat', onchange: () => { if (typeSel.value === '+') newT.hidden = false; else { newT.hidden = true; const k = SHAPE_KEYS.find((s) => SHAPES[s].cat === typeSel.value); if (k) shapeSel.value = k; drawExtra(); } } }, ...cats().map((c) => el('option', { value: c }, catName(c))), el('option', { value: '+' }, W.newtype)); typeSel.value = d.cat;
@@ -229,7 +289,8 @@ function editor(it, forCat) {
   const shapeSel = el('select', { id: 'f-shape', onchange: () => drawExtra() }, ...SHAPE_KEYS.map((k) => el('option', { value: k }, W[k]))); shapeSel.value = d.shape;
   const fab = el('select', { id: 'f-fabric' }, ...FABRICS.map((f) => el('option', { value: f }, W[f]))), color = el('input', { id: 'f-color', type: 'color', value: d.color, oninput: () => { d.asis = 0; } });
   const extra = el('div', { style: 'display:grid;gap:14px' }), img = el('img', { className: 'shot', alt: '', hidden: !d.pic, src: d.pic ? urlOf(d) : '' }), use = el('input', { id: 'f-use', type: 'checkbox', checked: d.usePhoto !== false }), useRow = el('label', { className: 'check', htmlFor: 'f-use', hidden: !d.tex }, use, W.usephoto);
-  const file = el('input', { id: 'f-photo', type: 'file', accept: 'image/*', hidden: true, onchange: async () => { const f = file.files[0]; if (!f) return; try { const full = await readPhoto(f, 900); d.pic = await blob(full); const c = cutout(full); d.tex = await blob(c.canvas, 'image/jpeg', 0.9); color.value = d.color = c.color; d.asis = 0; img.src = URL.createObjectURL(d.pic); img.hidden = false; useRow.hidden = false; pickB.textContent = W.change; } catch { toast('badPhoto'); } } });
+  const file = el('input', { id: 'f-photo', type: 'file', accept: 'image/*', hidden: true, onchange: async () => { const f = single instanceof File ? single : file.files[0]; if (!f) return; pickB.disabled = true; wait.hidden = false; try { if (!single && isNew) { const big = await readPhoto(f, 1400); if (await pieces(big, () => { editor(null, forCat, f); }, d.origin)) return; } } catch { /* sigue como una sola prenda */ } pickB.disabled = false; wait.hidden = true; try { const full = await readPhoto(f, 900); d.pic = await blob(full); delete d.split; delete d.torso; const c = cutout(full); d.tex = await blob(c.canvas, 'image/jpeg', 0.9); color.value = d.color = c.color; d.asis = 0; img.src = URL.createObjectURL(d.pic); img.hidden = false; useRow.hidden = false; pickB.textContent = W.change; } catch { toast('badPhoto'); } } });
+  const wait = el('p', { id: 'f-wait', className: 'soft', role: 'status', hidden: true }, W.wait_load);
   const pickB = el('button', { type: 'button', className: 'second', onclick: () => file.click() }, d.pic ? W.change : W.choose), origins = isNew || d.origin !== 'sample' ? ['own', 'web'] : ['sample', 'own', 'web'];
   function drawExtra() {
     const s = SHAPES[shapeSel.value], sh = s.shape; fab.value = d.fabric ?? sh?.fabric ?? 'algodon'; extra.replaceChildren();
@@ -243,16 +304,16 @@ function editor(it, forCat) {
     const isSample = d.names && v('name') === nameOf(d); if (!isSample) { d.name = v('name'); delete d.names; }
     let c = typeSel.value; if (c === '+') { c = v('f-new'); if (!c) { toast('typename'); $('f-new').focus(); return; } const has = cats().find((k) => catName(k).toLowerCase() === c.toLowerCase()); if (has) c = has; else types.push(c); }
     const old = it?.cat; Object.assign(d, { cat: c, shape: shapeSel.value, color: color.value, fabric: fab.value, usePhoto: use.checked, origin: form.querySelector('[name=origin]:checked').value, fav: $('f-fav').checked, buy: $('f-buy').checked, shop: v('shop'), link: v('link'), price: v('price'), size: v('size'), notes: v('notes'), tags: v('tags').split(',').map((t) => t.trim()).filter(Boolean), rev: (d.rev ?? 0) + 1 });
-    if (it && it.shape !== d.shape) { delete d.detail; delete d.color2; } delete d.len; delete d.slv; if ($('f-len')) d.len = +$('f-len').value; if ($('f-slv')) d.slv = +$('f-slv').value;
+    if (it && it.shape !== d.shape) { delete d.torso; delete d.detail; delete d.color2; } delete d.len; delete d.slv; if ($('f-len')) d.len = +$('f-len').value; if ($('f-slv')) d.slv = +$('f-slv').value;
     d.m = {}; for (const k of SHAPES[d.shape].meas) { const n = parseFloat(v('f-m-' + k)); if (n > 0) d.m[k] = n; }
     if (!(await keep(d))) return; const i = list.findIndex((q) => q.id === d.id); if (i < 0) list.push(d); else list[i] = d;
     if (old && old !== d.cat && worn[old] === d.id) delete worn[old]; cat = d.cat; shut(); go('mirror'); drawTabs(); toast('saved'); pick(d.id, true);
-  } }, el('div', {}, el('b', {}, W.photo), el('p', { className: 'tip' }, W.photoTip), img, el('div', { className: 'acts', style: 'margin-top:8px' }, pickB, file), useRow), inp('name', 'name', { value: it ? nameOf(it) : '', placeholder: W.nameEx, maxLength: 80 }),
+  } }, el('div', {}, el('b', {}, W.photo), el('p', { className: 'tip' }, isNew ? W.photoTip2 : W.photoTip), wait, img, el('div', { className: 'acts', style: 'margin-top:8px' }, pickB, file), useRow), inp('name', 'name', { value: it ? nameOf(it) : '', placeholder: W.nameEx, maxLength: 80 }),
     el('div', { className: 'two' }, el('label', { htmlFor: 'f-cat' }, W.type, typeSel), el('label', { htmlFor: 'f-shape' }, W.shape, shapeSel)), newT, el('div', { className: 'two' }, el('label', { htmlFor: 'f-color' }, W.color, color), el('label', { htmlFor: 'f-fabric' }, W.fabric, fab)), extra,
     el('fieldset', {}, el('legend', {}, W.origin), origins.map((o) => el('label', { className: 'check' }, el('input', { type: 'radio', name: 'origin', value: o, checked: d.origin === o }), W[o])), el('label', { className: 'check', htmlFor: 'f-fav' }, el('input', { id: 'f-fav', type: 'checkbox', checked: !!d.fav }), W.fav), el('label', { className: 'check', htmlFor: 'f-buy' }, el('input', { id: 'f-buy', type: 'checkbox', checked: !!d.buy }), W.buy)),
     el('div', { className: 'two' }, inp('shop', 'shop', { maxLength: 80 }), inp('size', 'size', { maxLength: 20 }), inp('price', 'price', { maxLength: 30 }), inp('link', 'link', { type: 'url', placeholder: 'https://' })), inp('tags', 'tags', { value: (d.tags ?? []).join(', ') }), el('label', { htmlFor: 'notes' }, W.notes, el('textarea', { id: 'notes', rows: 2, value: d.notes ?? '' })),
     el('div', { className: 'acts' }, el('button', { type: 'submit', className: 'main' }, W.save), el('button', { type: 'button', className: 'second', onclick: shut }, W.cancel), it && el('button', { type: 'button', className: 'danger', onclick: async (e) => { if (!confirm) { confirm = true; e.target.textContent = W.yes; return; } await store.del(it.id).catch(() => toast('saveFail')); if (it.id.startsWith('ej-')) { const g = (await store.get('gone')) ?? []; await store.set('gone', [...g, it.id]); } list = list.filter((q) => q.id !== it.id); if (worn[it.cat] === it.id) delete worn[it.cat]; shut(); drawAll(); save(); dress(); } }, W.remove)));
-  sheet(el('h2', {}, isNew ? W.addTitle : W.editTitle), form);
+  sheet(el('h2', {}, isNew ? W.addTitle : W.editTitle), form); if (single) file.dispatchEvent(new Event('change'));
 }
 
 // ------------------------------------------------------------------ yo
@@ -318,8 +379,8 @@ async function restore(f) {
 }
 
 // ------------------------------------------------------------------ navegación e inicio
-function go(p) { page = p; $('app').dataset.page = p; for (const k of ['mirror', 'closet', 'me']) $(k).hidden = k !== p; if (p === 'closet') drawCloset(); if (p === 'me') drawMe(); if (p === 'mirror') { drawTabs(); drawRail(); } $('nav').replaceChildren(...['mirror', 'closet', 'me'].map((k) => el('button', { type: 'button', 'aria-current': k === p ? 'page' : undefined, onclick: () => go(k) }, W[k]))); }
-function drawAll() { document.documentElement.lang = lang; document.title = W.app; $('brand').textContent = W.app; if (DRAFT) { document.title += ' DRAFT'; $('brand').append(el('small', {}, 'DRAFT')); } $('bootName').textContent = W.app; $('lang').textContent = W.lang; $('hint').textContent = W.hint; $('prev').setAttribute('aria-label', W.prev); $('next').setAttribute('aria-label', W.next); drawViews(); drawPoses(); go(page); }
+function go(p) { page = p; $('app').dataset.page = p; for (const k of ['mirror', 'closet', 'me']) $(k).hidden = k !== p; $('outfit').hidden = p !== 'outfit'; if (p === 'outfit') { yawTo = 0; zoomTo = 0; drawOutfit(); } if (p === 'closet') drawCloset(); if (p === 'me') drawMe(); if (p === 'mirror') { drawTabs(); drawRail(); } $('nav').replaceChildren(...['mirror', 'outfit', 'closet', 'me'].map((k) => el('button', { type: 'button', 'aria-current': k === p ? 'page' : undefined, onclick: () => go(k) }, W[k]))); }
+function drawAll() { document.documentElement.lang = lang; document.title = W.app; $('brand').textContent = W.app; if (DRAFT) { document.title += ' DRAFT'; $('brand').append(el('small', {}, 'DRAFT')); } $('bootName').textContent = W.app; $('lang').textContent = W.lang; $('hint').textContent = W.hint; $('prev').setAttribute('aria-label', W.prev); $('next').setAttribute('aria-label', W.next); $('oBack').setAttribute('aria-label', W.close); $('oTurn').setAttribute('aria-label', W.turn); drawViews(); drawPoses(); go(page); }
 /** Los datos 3D viajan como texto; aquí vuelven a ser bytes. */
 let got = 0; const files = async (u) => { if (u.endsWith('.gz')) { const r = await fetch(u + '.json'); if (!r.ok) throw new Error(u); const s = atob(await r.json()), b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); got++; $('bar').value = Math.min(0.9, 0.1 + got * 0.09); return b.buffer; } const r = await fetch(u); if (!r.ok) throw new Error(u); return r.arrayBuffer(); };
 async function start() {

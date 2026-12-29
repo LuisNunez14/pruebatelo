@@ -125,7 +125,7 @@ export class Me {
     } else {
       const o = { ...s, min, under, ease: (s.ease ?? 0.012) / k + (layer === 3 ? 0.008 : 0) };
       r = s.base === 'skirt' ? buildSkirt(this.map, this.lm, o) : buildGarment(this.map, this.lm, o);
-      mat = fabricMaterial({ ...s, box: r.geo.userData.box });
+      const [bx, b0, b1] = r.geo.userData.box; mat = fabricMaterial({ ...s, box: [s.torso ? Math.abs(this.lm.arms.Left.s.x) + 0.02 : bx, b0, b1] });
     }
     const mesh = new T.SkinnedMesh(r.geo, mat); mesh.name = it.id;
     return { mesh, cover: r.cover, hides: r.hides ?? r.cover, seen: r.seen, hem: s.base === 'top' ? r.sizes.yBot : s.tpl && s.part === 'top' ? r.geo.userData.box[1] : 9 };

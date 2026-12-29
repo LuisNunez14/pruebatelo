@@ -48,3 +48,24 @@ dialog{border:0;padding:0;margin:auto auto 0;width:min(560px,100%);max-width:100
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 
 #brand small { margin-left: 8px; padding: 3px 7px; border-radius: 6px; background: #c8281a; color: #fff; font-size: 11px; font-weight: 700; letter-spacing: 0; vertical-align: middle; }
+
+/* Outfit */
+#app[data-page=outfit]{grid-template:minmax(0,1fr)/minmax(0,1fr)}#app[data-page=outfit] :is(#panel,header,#badge){display:none}
+#outfit{position:absolute;inset:0;pointer-events:none;--y:50%}#outfit button{pointer-events:auto}
+#oTop{position:absolute;inset:0 0 auto;display:flex;align-items:center;justify-content:space-between;gap:6px;padding:calc(8px + env(safe-area-inset-top)) 8px 0}
+.round{flex:none;width:44px;height:44px;padding:0;border-radius:50%;display:grid;place-items:center;background:var(--bg)}
+#oFrom{display:flex;background:var(--bg);border-radius:12px;padding:2px;overflow:hidden}#oFrom button{flex:none;display:flex;align-items:center;gap:5px;padding:0 9px;font-size:13px;font-weight:600;line-height:1.1;text-align:left}#oFrom svg{width:16px;height:16px;flex:none}
+.peek{position:absolute;top:var(--y);width:148px;height:172px;margin-top:-86px;padding:0;display:grid;place-items:center;transition:transform .22s,opacity .22s;touch-action:none;background:none;color:var(--soft)}
+.peek.drag{transition:none}.peek img{width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 3px 8px #0003);-webkit-user-drag:none}.peek i{width:90px;height:90px;border-radius:50%}
+#oL{left:-74px;transform:translateX(var(--dx,0))}#oR{right:-74px;transform:translateX(var(--dx,0))}
+.tag{position:absolute;bottom:0;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:var(--ink);color:var(--bg)}.tag svg{width:18px;height:18px}#oL .tag{right:14px}#oR .tag{left:14px}.peek.web .tag{background:var(--red);color:var(--on)}.peek.web .tag svg{fill:currentColor}
+#oBottom{position:absolute;inset:auto 0 0;background:var(--bg);border-radius:18px 18px 0 0;padding:10px 0 calc(6px + env(safe-area-inset-bottom))}#oBottom .row{pointer-events:auto}
+#oName{display:grid;justify-items:center;gap:4px;padding:0 16px 4px;text-align:center}#oName>b{font-size:19px;line-height:1.2;overflow-wrap:anywhere}#oName>span{display:flex;align-items:center;gap:10px;font-size:14px;color:var(--soft);min-height:26px}
+.from{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:8px;font-weight:600;background:var(--fill);color:var(--ink)}.from svg{width:15px;height:15px}.from.own{background:var(--ink);color:var(--bg)}.from.web{background:var(--red);color:var(--on)}.from.web svg{fill:currentColor}
+nav{grid-template-columns:repeat(4,1fr)}
+@media(min-width:900px){#oCats{justify-content:center}.peek{width:240px;height:280px;margin-top:-140px}#oL{left:-120px}#oR{right:-120px}#oL .tag{right:50px}#oR .tag{left:50px}}
+/* Prendas encontradas en una foto */
+.pieces{display:grid;gap:14px;margin:14px 0}.piece{display:grid;grid-template-columns:104px minmax(0,1fr);gap:12px;align-items:center}.piece .pic{position:relative;height:112px;background:var(--fill);border-radius:12px;display:grid;place-items:center;overflow:hidden;cursor:pointer;place-content:center}.piece canvas{max-width:92px;max-height:100px}.piece .pic input{position:absolute;left:6px;top:6px;width:24px;height:24px;accent-color:var(--red)}.piece.no canvas,.piece.no>div{opacity:.35}
+.piece>div{display:grid;gap:8px}.mini{display:grid;grid-template-columns:minmax(0,1fr) 52px;gap:8px}
+a.btn{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border-radius:10px;text-decoration:none;color:var(--ink)}a.btn.main{color:var(--on)}
+.peek .none{width:96px;height:96px;border-radius:50%;display:grid;place-items:center;background:var(--bg);color:var(--ink)}.peek .none svg{width:44px;height:44px}
