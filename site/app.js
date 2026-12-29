@@ -302,13 +302,18 @@ const b64 = (b) => new Promise((ok, no) => { const r = new FileReader(); r.onloa
 const unb64 = (s) => { const m = /^data:(image\/(?:jpeg|png|webp));base64,(.+)$/.exec(s ?? ''); if (!m) return null; const b = atob(m[2]), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return new Blob([u], { type: m[1] }); };
 async function backup() {
   const d = await window.claude?.use?.('downloads').catch(() => null); const data = JSON.stringify({ app: 'pruebatelo', v: 1, body, types, worn, face: face && { ...face, photo: await b64(face.photo) }, items: await Promise.all(list.map(async (i) => ({ ...i, pic: i.pic && await b64(i.pic), tex: i.tex && await b64(i.tex) }))) });
-  if (!d) return toast('noDownload'); try { await d.save({ filename: 'pruebatelo-copia.json', data: new Blob([data], { type: 'application/json' }) }); } catch { /* la persona canceló */ }
+  if (!d) {
+    if (window.claude) return toast('noDownload');
+    const a = el('a', { href: URL.createObjectURL(new Blob([data], { type: 'application/json' })), download: 'pruebatelo-copia.json' });
+    document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); return;
+  }
+  try { await d.save({ filename: 'pruebatelo-copia.json', data: new Blob([data], { type: 'application/json' }) }); } catch { /* la persona canceló */ }
 }
 async function restore(f) {
   try {
     const d = JSON.parse(await f.text()); if (d.app !== 'pruebatelo' || !Array.isArray(d.items)) throw 0;
     const its = d.items.filter((i) => typeof i.id === 'string' && SHAPES[i.shape]).map((i) => ({ ...i, color: /^#[0-9a-f]{6}$/i.test(i.color) ? i.color : '#888888', pic: unb64(i.pic) ?? undefined, tex: unb64(i.tex) ?? undefined })), ph = d.face && unb64(d.face.photo);
-    await store.wipe(); body = { ...DEF, ...d.body }; types = (d.types ?? []).map(String); worn = { ...d.worn }; face = ph ? { ...d.face, photo: ph } : null; list = its; await Promise.all(its.map((i) => store.put(i))); await store.set('gone', SAMPLES.map((s) => s.id).filter((id) => !its.some((i) => i.id === id))); await store.set('body', body); await store.set('face', face); await save(); await reshape(); drawAll(); toast('restored');
+    await store.wipe(); body = { ...DEF, ...d.body }; types = (d.types ?? []).map(String); worn = { ...d.worn }; face = ph ? { ...d.face, photo: ph } : null; list = its; await Promise.all([store.set('body', body), store.set('face', face), store.set('gone', SAMPLES.map((s) => s.id).filter((id) => !its.some((i) => i.id === id))), save(), ...its.map((i) => store.put(i))]); await reshape(); drawAll(); toast('restored');
   } catch { toast('badBackup'); }
 }
 

@@ -10,6 +10,9 @@ Las fotos y medidas se guardan solo en el navegador (IndexedDB). La app no enví
 | `oficial` | La versión estable. Solo cambia cuando Luis aprueba lo que hay en `draft`. |
 | `draft` | Los cambios nuevos se prueban aquí primero. La página muestra la etiqueta DRAFT. |
 
+La rama `gh-pages` contiene la versión oficial lista para GitHub Pages: https://luisnunez14.github.io/pruebatelo/
+Se actualiza con `tools/publicar-github.sh`.
+
 Cada página guarda sus propios datos en el navegador. Para pasar datos de una a otra: **Yo**, descargar copia, y abrirla en la otra.
 
 ## Carpetas
