@@ -122,7 +122,7 @@ function gestures() {
   const up = (e) => {
     if (!P.delete(e.pointerId) || !g) return; const dx = e.clientX - g.x, dy = e.clientY - g.y; const was = g; if (P.size) return; g = null;
     if (was.d || !was.z || e.type === 'pointercancel') return drawViews();
-    if (zoneOf(cat) !== was.z) { const c = cats().find((k) => ZONE[k] === was.z && (k !== 'chaqueta')); if (c) cat = c; }
+    if (zoneOf(cat) !== was.z) { const c = cats().find((k) => ZONE[k] === was.z && (k !== 'chaqueta')); if (c) { cat = c; drawTabs(); } }
     if (Math.abs(dx) > 36 && Math.abs(dx) > Math.abs(dy) * 1.2) step(dx < 0 ? 1 : -1); else { drawTabs(); drawRail(); }
   };
   s.addEventListener('pointerup', up); s.addEventListener('pointercancel', up);
