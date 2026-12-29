@@ -1,0 +1,3 @@
+export default async p=>{const s=n=>p.screenshot({path:`/tmp/shots/${n}.png`});const pick=async(t,n)=>{await p.click(`#tabs button:nth-child(${t})`);await p.click(`#rail button:nth-child(${n})`);await p.waitForTimeout(500)};
+await p.click('#nav button:nth-child(3)');await p.click('#me .seg button:nth-child(2)');await p.fill('#b-height','160');await p.fill('#b-weight','85');await p.click('#me form button[type=submit]');await p.waitForTimeout(1500);await p.click('#nav button:nth-child(1)');
+await pick(1,1);await pick(5,2);await p.waitForTimeout(2000);await s('q1');await p.click('#poses button:nth-child(7)');await pick(1,4);await p.waitForTimeout(2000);await s('q2')}

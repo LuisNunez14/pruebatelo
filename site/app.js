@@ -93,7 +93,7 @@ async function dress() {
   const l = (await Promise.all(on.filter((i) => !(dressOn && (i.cat === 'camisa' || i.cat === 'pantalon'))).map(toWear))).filter(Boolean);
   // ropa interior neutra cuando falta una prenda
   const has = (b) => on.some((i) => SHAPES[i.shape]?.shape && (i.cat === 'vestido' || SHAPES[i.shape].cat === b)), under = (id, s) => l.push({ id, key: id, layer: 0, shape: { ...s, ease: 0.003, color: '#3a3d45', fabric: 'tecnica' } });
-  if (!has('pantalon')) under('_boxer', { base: 'bottom', length: 0.06, leg: 0 }); if (body.sex === 'f' && !has('camisa') && !has('chaqueta')) under('_top', { base: 'top', sleeve: 0, length: 0, neck: 'amplio' });
+  if (!has('pantalon')) under('_boxer', { base: 'bottom', length: 0.06, leg: 0 }); if (body.sex === 'f' && !has('camisa') && !on.some((i) => i.cat === 'chaqueta' && SHAPES[i.shape]?.shape && !SHAPES[i.shape].shape.inner)) under('_top', { base: 'top', sleeve: 0, length: 0, neck: 'amplio' });
   await me.wear(l); dirty = true;
 }
 let lastTouch = 0;

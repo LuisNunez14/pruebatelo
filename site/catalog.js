@@ -17,7 +17,7 @@ export const SHAPES = {
   leggings: S('pantalon', 1, { base: 'bottom', length: 0.98, ease: 0.0055, leg: 0, fabric: 'tecnica' }, ['waist', 'hips']),
   skirt: S('pantalon', 1, { base: 'skirt', length: 0.3, hem: 0.07 }, ['waist', 'hips']),
   dress: S('vestido', 2, { base: 'dress', sleeve: 0.18, length: 0.35, neck: 'v', ease: 0.01, hem: 0.08 }, ['chest', 'waist']),
-  jacket: S('chaqueta', 3, { tpl: 'male_casualsuit05', part: 'top', room: 14, gray: 2.6 }, ['chest']),
+  jacket: S('chaqueta', 3, { tpl: 'male_casualsuit05', part: 'top', inner: 410, room: 14, gray: 2.6 }, ['chest']),
   blazer: S('chaqueta', 3, { tpl: 'male_elegantsuit01', part: 'top', room: 10 }, ['chest']),
   zip: S('chaqueta', 3, { base: 'top', sleeve: 1, length: 0.7, neck: 'alto', ease: 0.026, fabric: 'tecnica', detail: 'cierre' }, ['chest']),
   socks: S('medias', 0, { base: 'sock', length: 0.45, fabric: 'punto' }),

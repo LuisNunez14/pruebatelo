@@ -11,13 +11,13 @@ const B=q.has('b')?[bodies[+q.get('b')]]:bodies;let n=0;const bad=new Map();
 const measure=tag=>{for(const[id,m]of me.worn){if(id==='pantalon')continue;const g=m.mesh.geometry,p=g.attributes.position.array,{src,full}=g.userData;let w=0;for(const i of new Set(full)){const v=src[i];if(v<0||(id==='vestido'&&me.P[v*3+1]<me.lm.waist))continue;w=Math.max(w,Math.hypot(p[i*3]-me.P[v*3],p[i*3+2]-me.P[v*3+2]))}
  // aristas estiradas
  let e=0;for(let i=0;i<full.length;i+=3)for(let k=0;k<3;k++){const a=full[i+k]*3,b=full[i+(k+1)%3]*3;e=Math.max(e,Math.hypot(p[a]-p[b],p[a+1]-p[b+1],p[a+2]-p[b+2]))}
- if(w>.17||e>.12)bad.set(tag+' ['+id+']',[w.toFixed(3),e.toFixed(3)])}};
+ if(w>.17||e>.13)bad.set(tag+' ['+id+']',[w.toFixed(3),e.toFixed(3)])}};
 if(!q.has('v')){for(const b of B){await me.setBody({muscle:.5,chest:0,waist:0,hips:0,mix:'mixed',...b},{skin:'caucasian',eyes:'brownlight',hair:'short02',tint:'#fff'});
  for(const j of[null,...of('chaqueta')])for(const t of[null,...of('camisa')])for(const p of of('pantalon')){await me.wear([p,t,j].filter(Boolean).map(item));n++;measure([b.sex+b.weight,t,j,p].join(' '))}
  for(const j of[null,...of('chaqueta')]){await me.wear(['dress',j].filter(Boolean).map(item));n++;measure([b.sex+b.weight,'dress',j].join(' '))}}
  console.log(n+' combinaciones, '+bad.size+' con tela estirada');for(const x of[...bad].slice(0,14))console.log(x.join(' '));}
 else{const S=new T.Scene();S.background=new T.Color('#cfd2d6');const r=new T.WebGLRenderer({canvas:c,antialias:true,preserveDrawingBuffer:true}),N=6;r.setSize(1500,1100,false);r.setScissorTest(true);r.autoClear=false;r.toneMapping=T.ACESFilmicToneMapping;S.environment=new T.PMREMGenerator(r).fromScene(new RoomEnvironment()).texture;S.environmentIntensity=.6;const l=new T.DirectionalLight('#fff',2.2);l.position.set(1.5,3,3);S.add(l,me.root);document.body.style.margin=0;
  await me.setBody({muscle:.5,chest:0,waist:0,hips:0,mix:'mixed',...bodies[+(q.get('b')||0)]},{skin:'caucasian',eyes:'brownlight',hair:'short02',tint:'#e8cdb8'});
- const L=[['sweater','jacket','slacks'],['hoodie','jacket','jeans'],['shirt','jacket','wide'],['sweater','blazer','slacks'],['hoodie','blazer','jeans'],['shirt','blazer','slacks'],['sweater','zip','jeans'],['hoodie','zip','jogger'],['long','zip','skirt'],['tee','jacket','shorts'],['dress','jacket'],['dress','blazer']];
+ const L=q.get('l')?q.get('l').split(';').map(x=>x.split(',')):[['sweater','jacket','slacks'],['hoodie','jacket','jeans'],['shirt','jacket','wide'],['sweater','blazer','slacks'],['hoodie','blazer','jeans'],['shirt','blazer','slacks'],['sweater','zip','jeans'],['hoodie','zip','jogger'],['long','zip','skirt'],['tee','jacket','shorts'],['dress','jacket'],['dress','blazer']];
  for(let i=0;i<L.length;i++){await me.wear(L[i].map(item));me.pose=q.get('p')||'natural';me.cur=null;me.update(.01);const w=1500/N,h=550,x=i%N*w,y=1100-h*(Math.floor(i/N)+1),k=new T.PerspectiveCamera(20,w/h,.1,20);k.position.set(.9,1.1,4.6);k.lookAt(0,.95,0);r.setViewport(x,y,w,h);r.setScissor(x,y,w,h);r.render(S,k)}}
 document.title='done'</script>

@@ -39,6 +39,38 @@ export class BodyMap {
     }
     this.nb = nb.map((s) => [...s]);
     this.kind = this.zone.map(zoneKind);
+    this.smoothWeight(pkg);
+  }
+
+  /** Peso por encima del rango del modelo: el mismo cambio, pero suavizado, para que el cuerpo crezca parejo y sin bultos. */
+  smoothWeight(pkg) {
+    const N = this.N, B = pkg.base, body = []; for (let v = 0; v < N; v++) if (this.isBody[v]) body.push(v);
+    // los vértices auxiliares que guían la ropa copian a sus tres vecinos de la piel (buscados por altura)
+    const up = body.slice().sort((a, b) => B[a * 3 + 1] - B[b * 3 + 1]), ys = Float32Array.from(up, (v) => B[v * 3 + 1]), near = [];
+    for (let v = 0; v < N; v++) if (!this.isBody[v]) {
+      const x = B[v * 3], y = B[v * 3 + 1], z = B[v * 3 + 2], best = [[9, 0], [9, 0], [9, 0]];
+      let lo = 0, hi = ys.length; while (lo < hi) { const m = (lo + hi) >> 1; if (ys[m] < y) lo = m + 1; else hi = m; }
+      const see = (i) => { const q = up[i], d = (B[q * 3] - x) ** 2 + (ys[i] - y) ** 2 + (B[q * 3 + 2] - z) ** 2; if (d < best[2][0]) { best[2] = [d, q]; best.sort((a, b) => a[0] - b[0]); } };
+      for (let i = lo; i < up.length && (ys[i] - y) ** 2 < best[2][0]; i++) see(i);
+      for (let i = lo - 1; i >= 0 && (ys[i] - y) ** 2 < best[2][0]; i--) see(i);
+      near.push([v, best]);
+    }
+    const at = new Uint32Array(body.length + 1), list = []; body.forEach((v, i) => { list.push(...this.nb[v]); at[i + 1] = list.length; }); const nb = Uint16Array.from(list);
+    for (const g of 'FM') {
+      const m = pkg.morphs.get('macro/weightUp' + g); if (!m) continue;
+      let D = new Float32Array(N * 3); for (let i = 0; i < m.idx.length; i++) for (let k = 0; k < 3; k++) D[m.idx[i] * 3 + k] = m.d[i * 3 + k] * m.scale;
+      let E = D.slice();
+      for (let it = 0; it < 90; it++) {
+        for (let i = 0; i < body.length; i++) {
+          const v = body[i] * 3, n = 0.6 / (at[i + 1] - at[i]); let x = 0, y = 0, z = 0;
+          for (let k = at[i]; k < at[i + 1]; k++) { const q = nb[k] * 3; x += D[q]; y += D[q + 1]; z += D[q + 2]; }
+          E[v] = D[v] * 0.4 + x * n; E[v + 1] = D[v + 1] * 0.4 + y * n; E[v + 2] = D[v + 2] * 0.4 + z * n;
+        }
+        [D, E] = [E, D];
+      }
+      for (const [v, l] of near) for (let k = 0; k < 3; k++) { let t = 0, w = 0; for (const [d, q] of l) { const x = 1 / (d + 1e-6); t += D[q * 3 + k] * x; w += x; } D[v * 3 + k] = t / w; }
+      pkg.morphs.set('macro/weightExtra' + g, { idx: Uint16Array.from({ length: N }, (_, i) => i), d: D, scale: 1 });
+    }
   }
 
   /** Para cada punto de una prenda del paquete, el vértice del cuerpo más cercano de la misma zona (brazo, pierna, torso). */
@@ -479,14 +511,14 @@ class Mesh {
 }
 
 /** Radio exterior del torso con lo que ya lleva puesto, para que la prenda de encima no lo atraviese. Las mangas no cuentan. */
-export function outer(map, lm, geos) {
+export function outer(map, lm, geos, top = lm.waist + 0.08) {
   const { K } = lm.torso, U = new Float32Array(K * NB);
   for (const g of geos) {
     const p = g.attributes.aRest.array, { src, full } = g.userData;
     for (const q of new Set(full)) {
       if (src[q] >= 0 && map.kind[src[q]] === 'arm') continue;
       const i = q * 3;
-      const y = p[i + 1]; if (y > lm.waist + 0.08 || y < lm.crotch - 0.03) continue;
+      const y = p[i + 1]; if (y > top || y < lm.crotch - 0.03) continue;
       const [cx, cz] = centre(lm.torso, y), k = Math.round(y / DY), j = Math.round(Math.atan2(p[i] - cx, p[i + 2] - cz) / (2 * Math.PI) * NB) + NB, d = Math.hypot(p[i] - cx, p[i + 2] - cz);
       if (d > sample(lm.torso.R, lm.torso, y, j / NB * 2 * Math.PI) + 0.12) continue; // puños y bordes sin vértice de referencia
       for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const q = (k + a) * NB + (j + b) % NB; if (k + a >= 0 && k + a < K) U[q] = Math.max(U[q], d); }
@@ -496,17 +528,27 @@ export function outer(map, lm, geos) {
 }
 export function pushOut(lm, U, x, y, z) {
   const [cx, cz] = centre(lm.torso, y), a = Math.atan2(x - cx, z - cz), r = sample(U, lm.torso, y, a), d = Math.hypot(x - cx, z - cz);
-  if (d >= r + 0.018 || d <= 0.02) return [x, z];
-  // conserva el orden de las capas de la propia prenda (forro, tela, bolsillo) en vez de juntarlas
-  const f = (r + 0.003 + 0.015 * clamp((d - r + 0.045) / 0.063)) / d;
-  return [(x - cx) * f + cx, (z - cz) * f + cz];
+  return d < r + 0.007 && d > 0.02 ? [(r + 0.007) / d * (x - cx) + cx, (r + 0.007) / d * (z - cz) + cz] : [x, z];
 }
 
+/** Cuánto hay que abrir una prenda del paquete, en cada dirección y altura, para que quepa lo de debajo. Mueve juntas todas sus capas (solapa, tela, bolsillo). */
+export function makeRoom(lm, U, points) {
+  const { K } = lm.torso, near = new Float32Array(K * NB).fill(9), need = new Float32Array(K * NB);
+  const each = (k, j, r, f) => { for (let a = Math.max(0, k - r); a <= Math.min(K - 1, k + r); a++) for (let b = -r; b <= r; b++) f(a * NB + (j + b + NB) % NB); };
+  for (const [x, y, z] of points) {
+    const [cx, cz] = centre(lm.torso, y), d = Math.hypot(x - cx, z - cz); if (d < 0.02) continue;
+    each(clamp(Math.round(y / DY), 0, K - 1), Math.round(Math.atan2(x - cx, z - cz) / (2 * Math.PI) * NB), 1, (q) => { near[q] = Math.min(near[q], d); });
+  }
+  for (let k = 0; k < K; k++) for (let j = 0; j < NB; j++) { const q = k * NB + j; if (near[q] < 9 && U[q]) { const v = U[q] + 0.005 - near[q]; if (v > 0) each(k, j, 1, (i) => { need[i] = Math.max(need[i], v); }); } }
+  let R = need;
+  for (let t = 0; t < 2; t++) { const S = new Float32Array(K * NB); for (let k = 0; k < K; k++) for (let j = 0; j < NB; j++) { let sum = 0, n = 0; each(k, j, 1, (i) => { sum += R[i]; n++; }); S[k * NB + j] = Math.max(R[k * NB + j] * 0.8, sum / n); } R = S; }
+  return (x, y, z) => { const [cx, cz] = centre(lm.torso, y), d = Math.hypot(x - cx, z - cz) || 1, m = sample(R, lm.torso, y, Math.atan2(x - cx, z - cz)); return [(x - cx) / d * m, (z - cz) / d * m]; };
+}
 /** Quita los triángulos que otra prenda de encima ya tapa. */
-export function cullUnder(geo, covers, margin = 0.05, hem = 9) {
+export function cullUnder(geo, covers, margin = 0.05, hem = 9, seen = () => false) {
   const { src, full } = geo.userData, keep = [], y = geo.attributes.aRest.array;
   for (let i = 0; i < full.length; i += 3) {
-    let hid = [0, 1, 2].every((k) => src[full[i + k]] < 0 && y[full[i + k] * 3 + 1] > hem + 0.03);
+    let hid = [0, 1, 2].every((k) => src[full[i + k]] < 0 && y[full[i + k] * 3 + 1] > hem + 0.03 && !seen(y[full[i + k] * 3], y[full[i + k] * 3 + 1], y[full[i + k] * 3 + 2]));
     for (const c of covers) { let all = true; for (let k = 0; k < 3; k++) { const v = src[full[i + k]]; if (v < 0 || !(c[v] > margin)) { all = false; break; } } if (all) { hid = true; break; } }
     if (!hid) keep.push(full[i], full[i + 1], full[i + 2]);
   }

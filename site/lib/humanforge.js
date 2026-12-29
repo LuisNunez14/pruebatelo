@@ -874,7 +874,7 @@ function macroWeights(c) {
     w[`macro/${k}M`] = (w[`macro/${k}M`] ?? 0) + amt * g;
   };
   split(c.muscle, "muscleUp", "muscleDown");
-  if (c.weight > 1) { w["macro/weightUpF"] = (2 * c.weight - 1) * (1 - g); w["macro/weightUpM"] = (2 * c.weight - 1) * g; } else split(c.weight, "weightUp", "weightDown");
+  if (c.weight > 1) for (const [k, amt] of [["F", 1 - g], ["M", g]]) { w["macro/weightUp" + k] = amt; w["macro/weightExtra" + k] = (2 * c.weight - 2) * amt; } else split(c.weight, "weightUp", "weightDown");
   split(0.5 + (clamp01(c.height) - 0.5) * 0.36, "heightUp", "heightDown");
   split(c.proportions, "proportionsUp", "proportionsDown");
   split(c.cupSize, "cupUp", "cupDown");

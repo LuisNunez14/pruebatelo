@@ -1,7 +1,7 @@
 // La versión virtual: medidas -> cuerpo, ropa por capas, poses y caminar.
 import * as T from 'three';
 import { HumanAvatar, evaluateShape, readGlb, toFloat } from './lib/humanforge.js';
-import { BodyMap, buildGarment, buildSkirt, cullUnder, fabricMaterial, outer, pushOut } from './garments.js';
+import { BodyMap, buildGarment, buildSkirt, cullUnder, fabricMaterial, makeRoom, outer } from './garments.js';
 
 const X = new T.Vector3(1, 0, 0), Y = new T.Vector3(0, 1, 0), Z = new T.Vector3(0, 0, 1);
 const rot = (axis, deg) => new T.Quaternion().setFromAxisAngle(axis, deg * Math.PI / 180);
@@ -56,7 +56,7 @@ export class Me {
     let k = H();
     const bis = (lo, hi, set, get, goal, n = 10) => { for (let i = 0; i < n; i++) { const x = (lo + hi) / 2; set(x); if (get(this.gauge(c, k)) < goal) lo = x; else hi = x; } };
     for (let r = 0; r < 2; r++) {
-      bis(0, 3.4, (x) => { c.weight = x; c.detail.belly = Math.max(0, x - 1) * 0.16; }, (g) => g.litres, m.weight / 1.01);
+      bis(0, 9, (x) => { c.weight = x; c.detail.belly = Math.min(0.5, Math.max(0, x - 1) * 0.12); }, (g) => g.litres, m.weight / 1.01, 12);
       k = H();
       for (const id of ['hips', 'waist', 'chest']) if (m[id]) bis(-1, 1, (x) => { c.detail[id] = x; }, (g) => g[id], m[id]);
     }
@@ -94,7 +94,7 @@ export class Me {
     const low = [];
     for (const it of [...items].sort((a, b) => a.layer - b.layer)) if (!it.shape.proxy) {
       const key = it.key + (it.layer > 1 ? '|' + low.map((q) => q.key).join() : ''), old = this.worn.get(it.id);
-      const m = old?.key === key ? old : await this.make(it, it.layer > 1 && low.length ? outer(this.map, this.lm, low.map((q) => q.geo)) : null);
+      const m = old?.key === key ? old : await this.make(it, it.layer > 1 && low.length ? outer(this.map, this.lm, low.map((q) => q.geo), it.shape.inner ? this.lm.armpit + 0.05 : undefined) : null);
       if (m !== old) made.push([it, m, key]);
       if (it.layer > 0 && it.shape.base !== 'cap') low.push({ key: it.key, geo: m.mesh.geometry });
     }
@@ -119,7 +119,7 @@ export class Me {
     const min = [0.0025, 0.005, 0.0095, 0.018][layer] ?? 0.006;
     let r, mat;
     if (s.tpl) {
-      r = await this.template(s.tpl, s.part, Math.max(0, (s.ease ?? 0)) / k + (layer - 1) * 0.0015, under);
+      r = await this.template(s.tpl, s.part, Math.max(0, (s.ease ?? 0)) / k + (layer - 1) * 0.0015, under, s.inner);
       if (s.photo || s.fabric) { mat = fabricMaterial({ ...s, box: r.geo.userData.box }); mat.normalMap = r.normal; }
       else { mat = new T.MeshPhysicalMaterial({ map: r.map, normalMap: r.normal, roughness: 0.86, side: T.DoubleSide, sheen: 0.2, sheenRoughness: 0.7 }); tint(mat, s.color, s.gray); }
     } else {
@@ -128,10 +128,10 @@ export class Me {
       mat = fabricMaterial({ ...s, box: r.geo.userData.box });
     }
     const mesh = new T.SkinnedMesh(r.geo, mat); mesh.name = it.id;
-    return { mesh, cover: r.cover, hides: r.hides ?? r.cover, hem: s.base === 'top' ? r.sizes.yBot : s.tpl && s.part === 'top' ? r.geo.userData.box[1] : 9 };
+    return { mesh, cover: r.cover, hides: r.hides ?? r.cover, seen: r.seen, hem: s.base === 'top' ? r.sizes.yBot : s.tpl && s.part === 'top' ? r.geo.userData.box[1] : 9 };
   }
   /** Una pieza (camisa o pantalón) de un conjunto del paquete. */
-  async template(id, part, ease, under) {
+  async template(id, part, ease, under, inner) {
     const pkg = this.pkg, meta = pkg.manifest.proxies.find((p) => p.kind === 'clothes' && p.id === id), key = `clothes-${id}`;
     if (!pkg.proxyCache.has(key)) pkg.proxyCache.set(key, pkg.fetchBinary(`${pkg.baseUrl}/${meta.file}`).then(readGlb));
     const g = await pkg.proxyCache.get(key), P = this.P;
@@ -147,7 +147,7 @@ export class Me {
     geo.setAttribute('skinWeight', new T.BufferAttribute(toFloat(A._WEIGHTS), 4));
     geo.setIndex([...g.index]);
     const H = this.lm.top;
-    const idx = component(geo, part === 'bottom' ? (c) => c.lo < 0.45 * H && c.hi < 0.7 * H : (c) => c.lo >= 0.42 * H && c.n > 60);
+    const idx = component(geo, part === 'bottom' ? (c) => c.lo < 0.45 * H && c.hi < 0.7 * H : (c) => c.lo >= 0.42 * H && c.n > 60 && c.n !== inner);
     geo.setIndex(idx); weldNormals(geo);
     const near = (this.near ??= new Map()).get(id) ?? this.map.nearest(pos, A._JOINTS.array, geo.attributes.skinWeight.array, P); this.near.set(id, near);
     const used = new Set(idx), kind = this.map.kind, nor = geo.attributes.normal.array;
@@ -155,8 +155,12 @@ export class Me {
     for (const i of used) {
       const y = pos[i * 3 + 1], e = ease * (part === 'bottom' ? T.MathUtils.smoothstep(-y, -this.lm.waist, -this.lm.crotch + 0.1) * 0.9 + 0.1 : T.MathUtils.smoothstep(-y, -this.lm.neck.y, -this.lm.armpit) * 0.85 + 0.15);
       pos[i * 3] += nor[i * 3] * e; pos[i * 3 + 2] += nor[i * 3 + 2] * e;
-      if (under && y < this.lm.waist + 0.08 && kind[near[i]] !== 'arm') [pos[i * 3], pos[i * 3 + 2]] = pushOut(this.lm, under, pos[i * 3], y, pos[i * 3 + 2]);
       bx = Math.max(bx, Math.abs(pos[i * 3])); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+    }
+    if (under) {
+      const top = inner ? this.lm.armpit + 0.05 : this.lm.waist + 0.08, move = [...used].filter((i) => pos[i * 3 + 1] < top && kind[near[i]] !== 'arm');
+      const room = makeRoom(this.lm, under, move.map((i) => [pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]]));
+      for (const i of move) { const [x, z] = room(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]), f = 1 - T.MathUtils.smoothstep(pos[i * 3 + 1], top - 0.05, top); pos[i * 3] += x * f; pos[i * 3 + 2] += z * f; bx = Math.max(bx, Math.abs(pos[i * 3])); }
     }
     geo.setAttribute('aRest', new T.BufferAttribute(pos.slice(), 3));
     geo.setAttribute('aEdge', new T.BufferAttribute(new Float32Array(n * 2).fill(1), 2));
@@ -171,7 +175,15 @@ export class Me {
       let cuff = 0; for (const i of used) if (kind[near[i]] === 'arm') cuff = Math.max(cuff, along[near[i]]);
       for (let v = 0; v < hides.length; v++) { const y = P[v * 3 + 1]; if (kind[v] === 'arm') hides[v] = Math.max(hides[v], (cuff - along[v]) * armLen + 0.03); else if (kind[v] && y < armpit) hides[v] = Math.max(hides[v], y - y0); }
     }
-    return { geo, map, normal, cover, hides };
+    // chaqueta abierta: por la abertura del frente se ve lo que hay debajo
+    let seen;
+    if (inner) {
+      const S = 0.02, gap = new Float32Array(Math.ceil(this.lm.top / S) + 1).fill(9);
+      for (const i of used) if (kind[near[i]] !== 'arm' && pos[i * 3 + 2] > this.P[near[i] * 3 + 2] && nor[i * 3 + 2] > 0) { const q = Math.round(pos[i * 3 + 1] / S); gap[q] = Math.min(gap[q], Math.abs(pos[i * 3])); }
+      seen = (x, y, z) => { const q = Math.round(y / S), w = Math.max(gap[q - 1] ?? 0, gap[q] ?? 9, gap[q + 1] ?? 0); return z > 0 && (w > 1 || Math.abs(x) < w + 0.025); };
+      for (let v = 0; v < cover.length; v++) if (kind[v] !== 'arm' && this.lm.nor[v * 3 + 2] > 0 && seen(P[v * 3], P[v * 3 + 1], 1)) cover[v] = hides[v] = -1;
+    }
+    return { geo, map, normal, cover, hides, seen };
   }
   /** Oculta piel y capas internas que ya están tapadas. */
   hide(items) {
@@ -183,7 +195,7 @@ export class Me {
     const keep = [];
     for (let i = 0; i < full.length; i += 3) if (!(gone[mh[full[i]]] && gone[mh[full[i + 1]]] && gone[mh[full[i + 2]]])) keep.push(full[i], full[i + 1], full[i + 2]);
     av.body.geometry.setIndex(keep);
-    for (const m of list) cullUnder(m.mesh.geometry, [...list.filter((q) => q.layer > m.layer).map((q) => q.hides), ...(m.layer ? [] : [shoe])], 0.035, Math.min(9, ...list.filter((q) => q.layer > m.layer).map((q) => q.hem)));
+    for (const m of list) cullUnder(m.mesh.geometry, [...list.filter((q) => q.layer > m.layer).map((q) => q.hides), ...(m.layer ? [] : [shoe])], 0.035, Math.min(9, ...list.filter((q) => q.layer > m.layer).map((q) => q.hem)), list.find((q) => q.layer > m.layer && q.seen)?.seen);
     // el pelo no atraviesa la gorra
     const hair = av.proxies.get('hair'), cap = items.find((i) => i.shape.base === 'cap' || /fedora/.test(i.shape.proxy ?? ''));
     if (hair) {
