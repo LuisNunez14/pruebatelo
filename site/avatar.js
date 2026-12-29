@@ -94,7 +94,7 @@ export class Me {
     const low = [];
     for (const it of [...items].sort((a, b) => a.layer - b.layer)) if (!it.shape.proxy) {
       const key = it.key + (it.layer > 1 ? '|' + low.map((q) => q.key).join() : ''), old = this.worn.get(it.id);
-      const m = old?.key === key ? old : await this.make(it, it.layer > 1 && low.length ? outer(this.lm, low.map((q) => q.geo)) : null);
+      const m = old?.key === key ? old : await this.make(it, it.layer > 1 && low.length ? outer(this.map, this.lm, low.map((q) => q.geo)) : null);
       if (m !== old) made.push([it, m, key]);
       if (it.layer > 0 && it.shape.base !== 'cap') low.push({ key: it.key, geo: m.mesh.geometry });
     }
@@ -128,7 +128,7 @@ export class Me {
       mat = fabricMaterial({ ...s, box: r.geo.userData.box });
     }
     const mesh = new T.SkinnedMesh(r.geo, mat); mesh.name = it.id;
-    return { mesh, cover: r.cover, hem: s.base === 'top' ? r.sizes.yBot : s.tpl && s.part === 'top' ? r.geo.userData.box[1] : 9 };
+    return { mesh, cover: r.cover, hides: r.hides ?? r.cover, hem: s.base === 'top' ? r.sizes.yBot : s.tpl && s.part === 'top' ? r.geo.userData.box[1] : 9 };
   }
   /** Una pieza (camisa o pantalón) de un conjunto del paquete. */
   async template(id, part, ease, under) {
@@ -149,22 +149,29 @@ export class Me {
     const H = this.lm.top;
     const idx = component(geo, part === 'bottom' ? (c) => c.lo < 0.45 * H && c.hi < 0.7 * H : (c) => c.lo >= 0.42 * H && c.n > 60);
     geo.setIndex(idx); weldNormals(geo);
-    const used = new Set(idx), nor = geo.attributes.normal.array;
+    const near = (this.near ??= new Map()).get(id) ?? this.map.nearest(pos, A._JOINTS.array, geo.attributes.skinWeight.array, P); this.near.set(id, near);
+    const used = new Set(idx), kind = this.map.kind, nor = geo.attributes.normal.array;
     let bx = 0, y0 = 9, y1 = -9, tb = part === 'bottom' ? 9 : 0;
     for (const i of used) {
       const y = pos[i * 3 + 1], e = ease * (part === 'bottom' ? T.MathUtils.smoothstep(-y, -this.lm.waist, -this.lm.crotch + 0.1) * 0.9 + 0.1 : T.MathUtils.smoothstep(-y, -this.lm.neck.y, -this.lm.armpit) * 0.85 + 0.15);
       pos[i * 3] += nor[i * 3] * e; pos[i * 3 + 2] += nor[i * 3 + 2] * e;
-      if (under && y < this.lm.waist + 0.08 && this.map.kind[R[i * 3]] !== 'arm') [pos[i * 3], pos[i * 3 + 2]] = pushOut(this.lm, under, pos[i * 3], y, pos[i * 3 + 2]);
+      if (under && y < this.lm.waist + 0.08 && kind[near[i]] !== 'arm') [pos[i * 3], pos[i * 3 + 2]] = pushOut(this.lm, under, pos[i * 3], y, pos[i * 3 + 2]);
       bx = Math.max(bx, Math.abs(pos[i * 3])); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
     }
     geo.setAttribute('aRest', new T.BufferAttribute(pos.slice(), 3));
     geo.setAttribute('aEdge', new T.BufferAttribute(new Float32Array(n * 2).fill(1), 2));
-    geo.userData = { box: [bx, y0, y1], full: Uint32Array.from(idx), src: Int32Array.from({ length: n }, (_, i) => R[i * 3]) };
+    geo.userData = { box: [bx, y0, y1], full: Uint32Array.from(idx), src: near };
     // qué parte del cuerpo tapa
     const cover = new Float32Array(this.map.N).fill(-1), del = new Uint8Array(this.map.N);
     meta.deleteVerts?.forEach(([a, b]) => del.fill(1, a, b + 1));
     for (let v = 0; v < cover.length; v++) if (del[v]) { const y = P[v * 3 + 1], arm = this.map.kind[v] === 'arm'; cover[v] = part === 'bottom' ? (arm ? -1 : y1 - y) : arm ? 0.2 : y - y0; }
-    return { geo, map, normal, cover };
+    // y qué parte de la ropa de debajo tapa: el torso hasta el borde y las mangas hasta el puño
+    const { along, armLen, armpit } = this.lm, hides = cover.slice();
+    if (part !== 'bottom') {
+      let cuff = 0; for (const i of used) if (kind[near[i]] === 'arm') cuff = Math.max(cuff, along[near[i]]);
+      for (let v = 0; v < hides.length; v++) { const y = P[v * 3 + 1]; if (kind[v] === 'arm') hides[v] = Math.max(hides[v], (cuff - along[v]) * armLen + 0.03); else if (kind[v] && y < armpit) hides[v] = Math.max(hides[v], y - y0); }
+    }
+    return { geo, map, normal, cover, hides };
   }
   /** Oculta piel y capas internas que ya están tapadas. */
   hide(items) {
@@ -176,7 +183,7 @@ export class Me {
     const keep = [];
     for (let i = 0; i < full.length; i += 3) if (!(gone[mh[full[i]]] && gone[mh[full[i + 1]]] && gone[mh[full[i + 2]]])) keep.push(full[i], full[i + 1], full[i + 2]);
     av.body.geometry.setIndex(keep);
-    for (const m of list) cullUnder(m.mesh.geometry, [...list.filter((q) => q.layer > m.layer).map((q) => q.cover), ...(m.layer ? [] : [shoe])], 0.035, Math.min(9, ...list.filter((q) => q.layer > m.layer).map((q) => q.hem)));
+    for (const m of list) cullUnder(m.mesh.geometry, [...list.filter((q) => q.layer > m.layer).map((q) => q.hides), ...(m.layer ? [] : [shoe])], 0.035, Math.min(9, ...list.filter((q) => q.layer > m.layer).map((q) => q.hem)));
     // el pelo no atraviesa la gorra
     const hair = av.proxies.get('hair'), cap = items.find((i) => i.shape.base === 'cap' || /fedora/.test(i.shape.proxy ?? ''));
     if (hair) {

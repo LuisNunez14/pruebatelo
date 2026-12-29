@@ -9,6 +9,7 @@ const NB = 72;          // sectores alrededor del cuerpo
 const DY = 0.01;        // alto de cada rebanada, en metros
 
 /** Todo lo que no cambia con las medidas: triángulos, pesos y zona de cada vértice. */
+const zoneKind = (z) => /Arm|Hand/.test(z) ? 'arm' : /Head|Eye/.test(z) ? 'head' : /Foot|Toe/.test(z) ? 'foot' : /Leg/.test(z) ? 'leg' : z ? 'torso' : '';
 export class BodyMap {
   constructor(pkg, H) {
     this.pkg = pkg;
@@ -37,7 +38,19 @@ export class BodyMap {
       nb[a].add(b).add(c); nb[b].add(a).add(c); nb[c].add(a).add(b);
     }
     this.nb = nb.map((s) => [...s]);
-    this.kind = this.zone.map((z) => /Arm|Hand/.test(z) ? 'arm' : /Head|Eye/.test(z) ? 'head' : /Foot|Toe/.test(z) ? 'foot' : /Leg/.test(z) ? 'leg' : z ? 'torso' : '');
+    this.kind = this.zone.map(zoneKind);
+  }
+
+  /** Para cada punto de una prenda del paquete, el vértice del cuerpo más cercano de la misma zona (brazo, pierna, torso). */
+  nearest(pos, J, W, P) {
+    const n = pos.length / 3, out = new Int32Array(n), by = {};
+    for (let v = 0; v < this.N; v++) if (this.kind[v]) (by[this.kind[v]] ??= []).push(v);
+    for (let i = 0; i < n; i++) {
+      let b = 0; for (let k = 1; k < 4; k++) if (W[i * 4 + k] > W[i * 4 + b]) b = k;
+      const x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2]; let best = 9;
+      for (const v of by[zoneKind(this.names[J[i * 4 + b]])]) { const o = v * 3, d = (P[o] - x) ** 2 + (P[o + 1] - y) ** 2 + (P[o + 2] - z) ** 2; if (d < best) { best = d; out[i] = v; } }
+    }
+    return out;
   }
 
   /** Referencias del cuerpo ya en pie sobre el suelo (P en metros). */
@@ -465,16 +478,17 @@ class Mesh {
   }
 }
 
-/** Quita los triángulos que otra prenda de encima ya tapa. */
-/** Radio exterior de una prenda ya puesta, para que la de encima no la atraviese. */
-export function outer(lm, geos) {
+/** Radio exterior del torso con lo que ya lleva puesto, para que la prenda de encima no lo atraviese. Las mangas no cuentan. */
+export function outer(map, lm, geos) {
   const { K } = lm.torso, U = new Float32Array(K * NB);
   for (const g of geos) {
-    const p = g.attributes.aRest.array;
-    for (const q of new Set(g.userData.full)) {
+    const p = g.attributes.aRest.array, { src, full } = g.userData;
+    for (const q of new Set(full)) {
+      if (src[q] >= 0 && map.kind[src[q]] === 'arm') continue;
       const i = q * 3;
       const y = p[i + 1]; if (y > lm.waist + 0.08 || y < lm.crotch - 0.03) continue;
       const [cx, cz] = centre(lm.torso, y), k = Math.round(y / DY), j = Math.round(Math.atan2(p[i] - cx, p[i + 2] - cz) / (2 * Math.PI) * NB) + NB, d = Math.hypot(p[i] - cx, p[i + 2] - cz);
+      if (d > sample(lm.torso.R, lm.torso, y, j / NB * 2 * Math.PI) + 0.12) continue; // puños y bordes sin vértice de referencia
       for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const q = (k + a) * NB + (j + b) % NB; if (k + a >= 0 && k + a < K) U[q] = Math.max(U[q], d); }
     }
   }
@@ -482,9 +496,13 @@ export function outer(lm, geos) {
 }
 export function pushOut(lm, U, x, y, z) {
   const [cx, cz] = centre(lm.torso, y), a = Math.atan2(x - cx, z - cz), r = sample(U, lm.torso, y, a), d = Math.hypot(x - cx, z - cz);
-  return d < r + 0.007 && d > 0.02 ? [(r + 0.007) / d * (x - cx) + cx, (r + 0.007) / d * (z - cz) + cz] : [x, z];
+  if (d >= r + 0.018 || d <= 0.02) return [x, z];
+  // conserva el orden de las capas de la propia prenda (forro, tela, bolsillo) en vez de juntarlas
+  const f = (r + 0.003 + 0.015 * clamp((d - r + 0.045) / 0.063)) / d;
+  return [(x - cx) * f + cx, (z - cz) * f + cz];
 }
 
+/** Quita los triángulos que otra prenda de encima ya tapa. */
 export function cullUnder(geo, covers, margin = 0.05, hem = 9) {
   const { src, full } = geo.userData, keep = [], y = geo.attributes.aRest.array;
   for (let i = 0; i < full.length; i += 3) {
