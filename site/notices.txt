@@ -75,3 +75,7 @@ Face landmark to vertex map: derived from MediaPipe's canonical face model, Apac
 
 
 Clothes finder: BodyPix model and code (@tensorflow-models/body-pix 2.2.1) and TensorFlow.js 3.21, Copyright Google LLC, Apache License 2.0 (https://www.apache.org/licenses/LICENSE-2.0).
+
+MediaPipe Tasks Vision 0.10.21, Selfie Multiclass Segmentation, Face Landmarker
+Copyright The MediaPipe Authors. Apache License 2.0 (mp/LICENSE.txt).
+Los pesos de Selfie Multiclass se redondearon a media precisión para que pesen menos.
