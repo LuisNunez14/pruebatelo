@@ -1,7 +1,7 @@
 // De una foto de una persona a prendas separadas. Todo ocurre en el navegador: la foto no se envía.
 let net = null, tf = null;
 const LONG = 512, IN = 449;
-async function ready(onStep) {
+export async function ready(onStep) {
   if (net) return net;
   onStep?.('load');
   const m = await import('./lib/bodypix.js'); tf = m.tf;
@@ -54,15 +54,15 @@ export function describe(shape, hex, lang, pattern, noun) {
 }
 
 // ------------------------------------------------------------------ persona
-const cut = (c, x, y, w, h, W, H) => { const o = document.createElement('canvas'); o.width = W; o.height = H; const q = o.getContext('2d', { willReadFrequently: true }); q.imageSmoothingQuality = 'high'; q.drawImage(c, x, y, w, h, 0, 0, W, H); return o; };
-const look = async (n, c) => {
-  const o = { internalResolution: Math.min(2, IN / Math.max(c.width, c.height)), segmentationThreshold: 0.5, maxDetections: 8, scoreThreshold: 0.25, nmsRadius: 20, refineSteps: 8, minKeypointScore: 0.3 }, all = await n.segmentMultiPersonParts(c, o);
+export const cut = (c, x, y, w, h, W, H) => { const o = document.createElement('canvas'); o.width = W; o.height = H; const q = o.getContext('2d', { willReadFrequently: true }); q.imageSmoothingQuality = 'high'; q.drawImage(c, x, y, w, h, 0, 0, W, H); return o; };
+export const look = async (n, c, size = IN) => {
+  const o = { internalResolution: Math.min(2, size / Math.max(c.width, c.height)), segmentationThreshold: 0.5, maxDetections: 8, scoreThreshold: 0.25, nmsRadius: 20, refineSteps: 8, minKeypointScore: 0.3 }, all = await n.segmentMultiPersonParts(c, o);
   // en un grupo, la persona que ocupa más espacio
   const mine = all.map((r) => [r, r.data.reduce((s, v) => s + (v >= 0), 0)]).sort((a, b) => b[1] - a[1])[0]; if (mine && all.length > 1) return { part: mine[0].data, poses: [mine[0].pose] };
   const r = await n.segmentPersonParts(c, o); return { part: r.data, poses: r.allPoses ?? [] };
 };
 /** Deja solo la persona más grande. */
-function biggest(part, w, h) {
+export function biggest(part, w, h) {
   const id = new Int32Array(w * h), box = []; let best = 0;
   for (let i = 0; i < w * h; i++) { if (part[i] < 0 || id[i]) continue; const k = box.length + 1, st = [i], b = { n: 0, x0: w, x1: 0, y0: h, y1: 0 }; id[i] = k; box.push(b);
     while (st.length) { const j = st.pop(), x = j % w, y = (j / w) | 0; b.n++; b.x0 = Math.min(b.x0, x); b.x1 = Math.max(b.x1, x); b.y0 = Math.min(b.y0, y); b.y1 = Math.max(b.y1, y); for (const [a, ok] of [[j - 1, x > 0], [j + 1, x < w - 1], [j - w, y > 0], [j + w, y < h - 1]]) if (ok && part[a] >= 0 && !id[a]) { id[a] = k; st.push(a); } } }
@@ -151,8 +151,8 @@ function vote(lb, w, h, r) {
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x; if (!src[i]) continue; cnt.fill(0); for (let b = -r; b <= r; b++) for (let a = -r; a <= r; a++) { const X = x + a, Y = y + b; if (X >= 0 && Y >= 0 && X < w && Y < h) cnt[src[Y * w + X]]++; } let m = 0; for (let l = 1; l < NL; l++) if (cnt[l] > (m ? cnt[m] : 0)) m = l; if (m) lb[i] = m; }
 }
 /** Cada punto cerca de un borde toma la etiqueta cuyo color local se le parece más. */
-function refine(lb, L, w, h) {
-  const R = 5, G = 13, W1 = w + 1, sure = new Uint8Array(w * h).fill(255), S = [];
+export function refine(lb, L, w, h, R = 5, G = 13) {
+  const W1 = w + 1, sure = new Uint8Array(w * h).fill(255), S = [];
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const v = lb[y * w + x]; let ok = 1; for (let d = -R; d <= R && ok; d += 1) { const a = x + d, b = y + d; if ((a >= 0 && a < w && lb[y * w + a] !== v) || (b >= 0 && b < h && lb[b * w + x] !== v)) ok = 0; } if (ok) sure[y * w + x] = v; }
   for (let l = 0; l < NL; l++) { const t = new Float64Array(W1 * (h + 1) * 4); for (let y = 0; y < h; y++) { const s = [0, 0, 0, 0]; for (let x = 0; x < w; x++) { const i = y * w + x; if (sure[i] === l) { s[0]++; for (let j = 0; j < 3; j++) s[j + 1] += L[i * 3 + j]; } for (let j = 0; j < 4; j++) t[((y + 1) * W1 + x + 1) * 4 + j] = t[(y * W1 + x + 1) * 4 + j] + s[j]; } } S.push(t); }
   const src = lb.slice();

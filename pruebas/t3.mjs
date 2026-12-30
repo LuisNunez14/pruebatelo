@@ -1,4 +1,4 @@
 export default async (p,ctx)=>{const s=n=>p.screenshot({path:`/tmp/shots/${n}.png`});
 await p.click('#nav button:nth-child(4)');await p.waitForTimeout(300);await s('c1');await p.fill('#b-weight','82');await p.fill('#b-waist','94');await p.click('#me form button[type=submit]');await p.waitForTimeout(1800);await s('c2');console.log(await p.textContent('#me form p'));
-await p.setInputFiles('#face-file','/tmp/shots/face.png');await p.waitForTimeout(600);await s('c3');await p.click('#sheet .main');await p.waitForTimeout(4500);await s('c4');await p.click('#views button:nth-child(2)');await p.waitForTimeout(1500);await s('c5');
+await p.setInputFiles('#face-file','/tmp/shots/face.png');await p.waitForSelector('#facebox',{timeout:45000});await s('c3');await p.click('#sheet .main');await p.waitForTimeout(4500);await s('c4');await p.click('#views button:nth-child(1)');await p.waitForTimeout(1500);await s('c5');
 await p.reload();await p.waitForFunction(()=>window.__ready,null,{timeout:60000});await p.waitForTimeout(1500);await s('c6');await p.click('#lang');await p.click('#nav button:nth-child(4)');await p.waitForTimeout(400);await s('c7')}

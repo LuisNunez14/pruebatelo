@@ -71,9 +71,9 @@ export async function bakeFace(renderer, me, photo, pts, size = 2048) {
   const skinB = mean(cheek.map(([x, y]) => { let b = 0, d = 9; for (let i = 0; i < n; i++) if (al[i] > 0.3) { const e = Math.hypot(P[mh[i] * 3] - x, P[mh[i] * 3 + 1] - y); if (e < d) { d = e; b = i; } } return grab(bx, 512, 512, uv[b * 2], uv[b * 2 + 1], 8); }));
   const ratio = skinP.map((v, k) => Math.min(1.7, Math.max(0.12, v / skinB[k])));
   const m = new T.ShaderMaterial({
-    side: T.DoubleSide, depthTest: false, uniforms: { a: { value: base }, b: { value: tex }, k: { value: new T.Vector3(...ratio) } },
+    side: T.DoubleSide, depthTest: false, uniforms: { a: { value: base }, b: { value: tex }, k: { value: new T.Vector3(...ratio) }, m: { value: new T.Vector3(...skinP) }, g: { value: 1 + 0.3 * sm(0.12, 0.5, skinP[0] * 0.21 + skinP[1] * 0.72 + skinP[2] * 0.07) }, n: { value: skinB[0] * 0.21 + skinB[1] * 0.72 + skinB[2] * 0.07 } },
     vertexShader: 'attribute vec2 ph,buv; attribute float al; varying vec2 p,u; varying float w; void main(){p=ph;u=buv;w=al;gl_Position=vec4(position.xy,0.,1.);}',
-    fragmentShader: 'uniform sampler2D a,b; uniform vec3 k; varying vec2 p,u; varying float w; void main(){vec3 c=min(texture2D(a,u).rgb*k,1.); vec3 f=texture2D(b,p).rgb; vec3 o=mix(c,f,smoothstep(0.,1.,w)); gl_FragColor=vec4(mix(o*12.92,1.055*pow(max(o,1e-5),vec3(1./2.4))-.055,step(.0031308,o)),1.);}',
+    fragmentShader: 'uniform sampler2D a,b; uniform vec3 k,m; uniform float n,g; varying vec2 p,u; varying float w; void main(){vec3 t=texture2D(a,u).rgb; vec3 c=min(mix(m*clamp(dot(t,vec3(.21,.72,.07))/n,0.,1.5),t*k,.2),1.); /* el detalle de la piel del modelo con el color de la persona */ vec3 f=texture2D(b,p).rgb; vec3 o=mix(c,f,smoothstep(0.,1.,w)); o=pow(max(o,1e-5),vec3(g)); /* la foto ya trae su luz: se compensa la de la escena */ gl_FragColor=vec4(mix(o*12.92,1.055*pow(max(o,1e-5),vec3(1./2.4))-.055,step(.0031308,o)),1.);}',
   });
   const rt = new T.WebGLRenderTarget(size, size, { colorSpace: T.NoColorSpace }), sc = new T.Scene(), mesh = new T.Mesh(g, m); mesh.frustumCulled = false; sc.add(mesh);
   const old = renderer.getRenderTarget(), cc = renderer.getClearColor(new T.Color()).clone(), ca = renderer.getClearAlpha(); renderer.setRenderTarget(rt); renderer.setClearColor(new T.Color(...skinP), 1); renderer.clear(); renderer.render(sc, new T.Camera());

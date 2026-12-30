@@ -37,13 +37,15 @@ export class Me {
         const y0 = P[a * 3 + 1], y1 = P[b * 3 + 1]; if ((y0 - y) * (y1 - y) > 0 || y0 === y1) continue;
         const s = (y - y0) / (y1 - y0); pts.push([P[a * 3] + (P[b * 3] - P[a * 3]) * s, P[a * 3 + 2] + (P[b * 3 + 2] - P[a * 3 + 2]) * s]);
       }
+      ext = [0, 2].map((_, j) => { let a = 9, b = -9; for (const p of pts) { a = Math.min(a, p[j]); b = Math.max(b, p[j]); } return b - a; });
       return perimeter(pts) * k * 100;
     };
+    let ext; const at = {}, see = (id, y) => { at[id] = { y: (y - gy) / h, w: ext[0] / h, d: ext[1] / h }; };
     const sp = J('Spine'), sp2 = J('Spine2'), hip = J('LeftUpLeg');
-    let hips = 0; for (let y = hip - 0.08; y < hip + 0.06; y += 0.02) hips = Math.max(hips, ring(y));
-    let chest = 0; for (let y = sp2 - 0.02; y < sp2 + 0.10; y += 0.02) chest = Math.max(chest, ring(y));
-    let waist = 999; for (let y = sp; y < sp2; y += 0.02) waist = Math.min(waist, ring(y));
-    return { height: h, litres: Math.abs(v) / 6 * k ** 3 * 1000, chest, waist, hips, crotchY: 0 };
+    let hips = 0; for (let y = hip - 0.08; y < hip + 0.06; y += 0.02) { const r = ring(y); if (r > hips) { hips = r; see('hips', y); } }
+    let chest = 0; for (let y = sp2 - 0.02; y < sp2 + 0.10; y += 0.02) { const r = ring(y); if (r > chest) { chest = r; see('chest', y); } }
+    let waist = 999; for (let y = sp; y < sp2; y += 0.02) { const r = ring(y); if (r < waist) { waist = r; see('waist', y); } }
+    return { height: h, litres: Math.abs(v) / 6 * k ** 3 * 1000, chest, waist, hips, at };
   }
   /** Busca el cuerpo que cumple altura, peso, pecho, cintura y cadera. */
   solve(m) {

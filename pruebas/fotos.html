@@ -1,0 +1,14 @@
+<!DOCTYPE html><meta charset="utf-8"><script type="importmap">{"imports":{"three":"../site/lib/three.module.min.js"}}</script><body style="margin:0"><script type=module>
+// Fotografía cuerpos 3D de medidas conocidas (con ropa ajustada), los mide con scan.js y compara. ?b=sexo,altura,peso;...&l=prendas
+import * as T from 'three';import {RoomEnvironment} from '../site/lib/RoomEnvironment.js';import {loadHumanPackage} from '../site/lib/humanforge.js';import {Me} from '../site/avatar.js';import {SHAPES} from '../site/catalog.js';import {measure,findFace} from '../site/scan.js';
+const files=async u=>{if(u.endsWith('.gz')){const b=atob(await(await fetch(u+'.json')).json());return Uint8Array.from(b,x=>x.charCodeAt(0)).buffer}return(await fetch(u)).arrayBuffer()};
+const q=new URLSearchParams(location.search),pkg=await loadHumanPackage(new URL('../site/human',location.href).href,{fetch:files}),me=new Me(pkg);
+const item=k=>({id:SHAPES[k].cat,key:k,layer:SHAPES[k].layer,shape:{...SHAPES[k].shape,...(k=='tank'?{ease:.003,under:null}:{}),color:SHAPES[k].cat=='camisa'?'#a33':'#335'}});
+const L=(q.get('b')||'m,172,70;m,172,105;f,163,60').split(';').map(x=>x.split(',')),W=700,H=1000,S=new T.Scene();S.background=new T.Color('#c9c4ba');const r=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});r.setSize(W,H,false);r.toneMapping=T.ACESFilmicToneMapping;S.environment=new T.PMREMGenerator(r).fromScene(new RoomEnvironment()).texture;S.environmentIntensity=.6;const l=new T.DirectionalLight('#fff',2);l.position.set(.9,3,3);S.add(l,me.root);
+const shot=a=>{me.root.rotation.y=a;const k=new T.PerspectiveCamera(24,W/H,.1,20);k.position.set(0,1.1,4.9);k.lookAt(0,.9,0);r.render(S,k);const c=document.createElement('canvas');c.width=W;c.height=H;c.getContext('2d',{willReadFrequently:true}).drawImage(r.domElement,0,0);return c};
+for(const[s,h,w,ch=0,wa=0,hi=0]of L){const B={sex:s,age:25,height:+h,weight:+w,muscle:.5,chest:+ch,waist:+wa,hips:+hi,mix:'mixed'},R=await me.setBody(B,{skin:'caucasian',eyes:'brownlight',hair:'short02',tint:'#e8cdb8'});
+await me.wear((q.get('l')||'tank,leggings').split(',').map(item));me.pose='natural';me.cur=null;me.update(.01);const f=shot(0),d=shot(Math.PI/2),g=x=>[x.chest,x.waist,x.hips].map(v=>Math.round(v)).join('/');console.log(s,h,w,'real',g(R.result));
+const gaugeOf=k=>me.solve({...B,weight:k,chest:0,waist:0,hips:0}).result;
+for(const[n,side,weight]of[['frente+lado',d,+w],['frente',null,+w]]){const t=performance.now(),m=await measure({front:f,side,height:+h,weight,gaugeOf});console.log('  ',n,m.error??(g(m)),Math.round(performance.now()-t)+'ms')}
+f.style.height=d.style.height='330px';document.body.append(f,d);const z=await findFace(f);if(z){const x=z.photo.getContext('2d');x.fillStyle='#0f0';for(const[a,b]of z.pts)x.fillRect(a*z.photo.width-5,b*z.photo.height-5,10,10);z.photo.style.height='330px';document.body.append(z.photo)}else console.log('sin cara')}
+document.title='done'</script>
