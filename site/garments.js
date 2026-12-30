@@ -561,17 +561,17 @@ export function cullUnder(geo, covers, margin = 0.05, hem = 9, seen = () => fals
 const FABRIC = { algodon: 0, punto: 1, mezclilla: 2, cuero: 3, tecnica: 4 };
 const DETAIL = { ninguno: 0, botones: 1, cierre: 2, jean: 3, canguro: 4, polo: 5, rayas: 6 };
 /** Tela con trama, arrugas, costuras y, si hay, la foto real proyectada al frente. */
-export function fabricMaterial({ color = '#ffffff', color2 = '#ffffff', fabric = 'algodon', detail = 'ninguno', photo = null, box = [0.5, 0, 1] }) {
+export function fabricMaterial({ color = '#ffffff', color2 = '#ffffff', fabric = 'algodon', detail = 'ninguno', photo = null, tile = 0, box = [0.5, 0, 1] }) {
   const f = FABRIC[fabric] ?? 0;
   const m = new T.MeshPhysicalMaterial({ color: photo ? '#ffffff' : color, roughness: [0.88, 0.95, 0.85, 0.42, 0.55][f], metalness: 0, side: T.DoubleSide, sheen: f === 3 ? 0 : 0.25, sheenRoughness: 0.7, sheenColor: new T.Color(color).lerp(new T.Color('#fff'), 0.4) });
-  const u = { uF: { value: f }, uD: { value: DETAIL[detail] ?? 0 }, uC2: { value: new T.Color(color2) }, uPhoto: { value: photo }, uHas: { value: photo ? 1 : 0 }, uBox: { value: new T.Vector3(...box) }, uBase: { value: new T.Color(color) } };
+  const u = { uF: { value: f }, uD: { value: DETAIL[detail] ?? 0 }, uC2: { value: new T.Color(color2) }, uPhoto: { value: photo }, uHas: { value: photo && !tile ? 1 : 0 }, uTile: { value: photo && tile ? tile : 0 }, uBox: { value: new T.Vector3(...box) }, uBase: { value: new T.Color(color) } };
   m.userData.u = u;
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aRest; attribute vec2 aEdge; varying vec3 vR; varying vec2 vE; varying vec3 vRN;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvR=aRest; vE=aEdge; vRN=normal;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-varying vec3 vR; varying vec2 vE; varying vec3 vRN; uniform float uF,uD,uHas; uniform vec3 uC2,uBox,uBase; uniform sampler2D uPhoto;
+varying vec3 vR; varying vec2 vE; varying vec3 vRN; uniform float uF,uD,uHas,uTile; uniform vec3 uC2,uBox,uBase; uniform sampler2D uPhoto;
 float h31(vec3 p){p=fract(p*.1031);p+=dot(p,p.yzx+33.33);return fract((p.x+p.y)*p.z);}
 float vn(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
  return mix(mix(mix(h31(i),h31(i+vec3(1,0,0)),f.x),mix(h31(i+vec3(0,1,0)),h31(i+vec3(1,1,0)),f.x),f.y),mix(mix(h31(i+vec3(0,0,1)),h31(i+vec3(1,0,1)),f.x),mix(h31(i+vec3(0,1,1)),h31(i+vec3(1,1,1)),f.x),f.y),f.z);}
@@ -582,6 +582,7 @@ float weave(vec3 p){float s=uF==1.?420.:uF==2.?900.:1100.;if(uF==3.)return vn(p*
       .replace('#include <map_fragment>', `
  vec3 base=diffuseColor.rgb; bool front=vRN.z>-.15; float dist=length(vViewPosition);
  if(uHas>.5){ vec2 q=vec2(.5+vR.x/(2.*uBox.x),(vR.y-uBox.y)/(uBox.z-uBox.y)); vec3 ph=texture2D(uPhoto,q).rgb; vec3 bk=texture2D(uPhoto,vec2(q.x<.5?.02:.98,q.y)).rgb; base=mix(bk,ph,smoothstep(-.25,.05,vRN.z)); }
+ if(uTile>0.){ float k=smoothstep(.6,.85,abs(vRN.x)),W=2.*uBox.x,v=(vR.y-uBox.y)/(uBox.z-uBox.y); vec2 f0=vec2(.5+vR.x/W,v),f1=vec2(.5+sign(vR.x)*(.5+(.06-vR.z)/W),v); base=mix(texture2D(uPhoto,f0).rgb,texture2D(uPhoto,f1).rgb,k); base=pow(base,vec3(1.12))*.72; }
  float fade=clamp(1.6/dist-.25,0.,1.);
  if(uF==2.){ float n=vn(vec3(vR.x*900.,vR.y*60.,vR.z*900.)); base*=mix(1.,.82+.36*n,fade*.8); float wash=vn(vR*6.)*.5+vn(vR*14.)*.3; base=mix(base,base*1.45+.04,smoothstep(.42,.75,wash)*.35); }
  if(uF==1.) base*=.93+.1*vn(vR*260.);
@@ -604,6 +605,6 @@ float weave(vec3 p){float s=uF==1.?420.:uF==2.?900.:1100.;if(uF==3.)return vn(p*
  { float fa=uF==3.?.0022:uF==4.?.0034:uF==1.?.0016:.0028; float H=-folds(vR)*fa; float hf=weave(vR)*(uF==1.?.00045:.00016)*clamp(1.2/length(vViewPosition)-.3,0.,1.); H+=hf; if(uHas<.5){H-=(ln(vE.x-.022,.0014)+ln(vE.y-.018,.0014))*.0007;}
  vec3 sx=dFdx(-vViewPosition),sy=dFdy(-vViewPosition); vec3 R1=cross(sy,normal),R2=cross(normal,sx); float det=dot(sx,R1); vec3 gr=sign(det)*(dFdx(H)*R1+dFdy(H)*R2); normal=normalize(abs(det)*normal-gr*faceDirection); }`);
   };
-  m.customProgramCacheKey = () => 'tela-1';
+  m.customProgramCacheKey = () => 'tela-3';
   return m;
 }

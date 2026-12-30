@@ -35,7 +35,7 @@ export async function measure({ front, side, height, weight, gaugeOf }, onStep) 
   const S = side ? await figure(side, onStep, true) : null; if (S?.error) return { error: S.error, side: true };
   onStep?.('fit'); await new Promise((r) => setTimeout(r, 30));
   // de lado, la mano tapa la cadera: esa medida sale solo de la foto de frente
-  const g = gaugeOf(weight), out = { side: !!S, skin: skinOf(F) };
+  const g = gaugeOf(weight), out = { side: !!S, skin: skinOf(F), base: { chest: Math.round(g.chest), waist: Math.round(g.waist) } };
   for (const k of ['chest', 'waist', 'hips']) { const m = g.at[k], a = zone(F, m.y, k === 'waist'), b = S && k !== 'hips' ? zone(S, m.y, k === 'waist') : 0, r = a ? (b ? (a + b) / (m.w + m.d) : a / m.w) : 1; out[k] = Math.round(g[k] * Math.min(1.25, Math.max(0.8, r))); }
   return out;
 }

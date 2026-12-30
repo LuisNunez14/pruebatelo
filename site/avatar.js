@@ -1,6 +1,7 @@
 // La versión virtual: medidas -> cuerpo, ropa por capas, poses y caminar.
 import * as T from 'three';
 import { HumanAvatar, evaluateShape, readGlb, toFloat } from './lib/humanforge.js';
+import { buildBeard, buildGlasses } from './extras.js';
 import { BodyMap, buildGarment, buildSkirt, cullUnder, fabricMaterial, makeRoom, outer } from './garments.js';
 
 const X = new T.Vector3(1, 0, 0), Y = new T.Vector3(0, 1, 0), Z = new T.Vector3(0, 0, 1);
@@ -70,7 +71,7 @@ export class Me {
     const s = this.solve(m);
     this.scale = s.scale; this.result = s.result; this.root.scale.setScalar(s.scale);
     const age = m.age < 40 ? 'young' : m.age < 62 ? 'middleage' : 'old', sex = m.sex === 'f' ? 'female' : 'male';
-    this.look = { ...look }; this.base = { ...s.config, skin: `${age}_${look.skin ?? 'caucasian'}_${sex}`, skinTint: look.tint ?? '#ffffff', eyes: look.eyes ?? 'brown', hair: look.hair || null, hairColor: look.hairColor ?? '#1a1412', eyebrows: look.face ? null : (sex === 'female' ? 'eyebrow002' : 'eyebrow001'), eyebrowColor: look.hairColor ?? '#1a1412', eyelashes: look.face ? null : (sex === 'female' ? 'eyelashes02' : 'eyelashes01') };
+    this.look = { ...look }; this.base = { ...s.config, skin: `${age}_${look.skin ?? 'caucasian'}_${sex}`, skinTint: look.tint ?? '#ffffff', eyes: look.eyes ?? 'brown', hair: look.hair || null, hairColor: look.hairColor ?? '#1a1412', eyebrows: look.face && !look.glasses ? null : (sex === 'female' ? 'eyebrow002' : 'eyebrow001'), eyebrowColor: look.hairColor ?? '#1a1412', eyelashes: look.face && !look.glasses ? null : (sex === 'female' ? 'eyelashes02' : 'eyelashes01') };
     await this.refresh(true);
     return s;
   }
@@ -87,7 +88,7 @@ export class Me {
       this.proxyKey = proxies.join();
       await this.av.setConfig({ ...this.base, clothes: proxies });
       this.P = this.av.positions; this.lm = this.map.measure(this.P);
-      this.root.add(this.av.group);
+      this.root.add(this.av.group); this.trim();
       if (this.faceMap) { this.av.skinMat.map = this.faceMap; }
       if (body) for (const id of [...this.worn.keys()]) this.drop(id);
     }
@@ -114,6 +115,13 @@ export class Me {
     this.hide(items);
     this.av.group.traverse((o) => { if (o.isSkinnedMesh) { o.castShadow = !o.userData.softPass; o.receiveShadow = true; o.frustumCulled = false; } });
     this.restPose();
+  }
+  /** Barba y lentes: siguen a la cabeza. */
+  trim() {
+    const { beard, glasses } = this.look ?? {}; const free = (o) => { o.removeFromParent(); o.traverse((q) => { q.geometry?.dispose(); q.material?.dispose(); }); };
+    if (this.beard) free(this.beard); if (this.glasses) free(this.glasses); this.beard = this.glasses = null;
+    if (beard?.length) { this.beard = buildBeard(this, beard); this.av.group.add(this.beard); this.beard.bind(this.av.skeleton, this.av.body.bindMatrix); }
+    if (glasses) { const i = this.map.names.indexOf('Head'); this.glasses = buildGlasses(this, glasses); this.glasses.applyMatrix4(this.av.skeleton.boneInverses[i]); this.av.bones[i].add(this.glasses); }
   }
   drop(id) { const m = this.worn.get(id); if (!m) return; this.av.group.remove(m.mesh); m.mesh.geometry.dispose(); m.mesh.material.dispose(); this.worn.delete(id); }
 
@@ -317,7 +325,7 @@ export class Me {
     bones[0].position.y -= low; this.root.updateMatrixWorld(true);
     // parpadeo
     const bl = this.t % 4.3 < 0.16 ? Math.sin((this.t % 4.3) / 0.16 * Math.PI) : 0;
-    this.av.setExpression('eyeBlinkLeft', this.look?.face ? 0 : bl); this.av.setExpression('eyeBlinkRight', this.look?.face ? 0 : bl); this.av.setExpression('mouthSmile', this.pose === 'saludo' ? 0.5 : 0.12);
+    this.av.setExpression('eyeBlinkLeft', this.look?.face ? 0 : bl); this.av.setExpression('eyeBlinkRight', this.look?.face ? 0 : bl); this.av.setExpression('mouthSmile', this.pose === 'saludo' ? 0.5 : 0.12); this.beard?.morphTargetInfluences.fill(this.pose === 'saludo' ? 0.5 : 0.12);
   }
 }
 const V3 = (x, y, z) => new T.Vector3(x, y, z);

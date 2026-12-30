@@ -1,0 +1,9 @@
+<!DOCTYPE html><meta charset="utf-8"><script type="importmap">{"imports":{"three":"../site/lib/three.module.min.js"}}</script><body style="margin:0;background:#fff;font:14px sans-serif"><div id=o style="display:flex;gap:6px;flex-wrap:wrap"></div><pre id=t></pre>
+<script type=module>
+// Qué ve la app en una foto: ?f=archivo (junto a esta página, nunca en el repositorio)
+import {findFace,measure} from '../site/scan.js';import {traits} from '../site/traits.js';import {split,describe} from '../site/split.js';
+const q=new URLSearchParams(location.search),b=await createImageBitmap(await(await fetch(q.get('f'))).blob()),c=document.createElement('canvas');c.width=b.width;c.height=b.height;c.getContext('2d',{willReadFrequently:true}).drawImage(b,0,0);
+const put=(x,h=420)=>{x.style.height=h+'px';o.append(x)};put(c);
+const f=await traits(c);if(f)t.textContent+=JSON.stringify({...f,photo:0,pts:0},(k,v)=>typeof v=='number'?+v.toFixed(3):v)+'\n';if(f){const g=document.createElement('canvas');g.width=f.photo.width;g.height=f.photo.height;const x=g.getContext('2d');x.drawImage(f.photo,0,0);x.fillStyle='red';f.pts.forEach(([a,d])=>x.fillRect(a*g.width-4,d*g.height-4,8,8));put(g);t.textContent+='tono '+'\n'}
+split.debug=1;const s=await split(c);for(const p of s?.pieces??[]){t.textContent+=[p.kind,p.shape,p.color,p.pattern,p.print,p.len,describe(p.shape,p.color,'es',p.pattern,p.noun)].join(' | ')+'\n';put(p.pic,300);if(p.tex)put(p.tex,300)}
+t.style.whiteSpace='pre-wrap';if(f)for(const k of['tone','skin']){const d=document.createElement('div');d.style.cssText='width:80px;background:rgb('+f[k]+')';put(d,80)}document.title='done'</script>

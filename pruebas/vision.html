@@ -1,0 +1,10 @@
+<!DOCTYPE html><meta charset="utf-8"><body style="margin:0;background:#fff;font:14px sans-serif"><div id=o style="display:flex;gap:6px;flex-wrap:wrap"></div><pre id=t></pre>
+<script type=module>
+// Zonas y puntos que ve MediaPipe. ?f=archivo
+import {regions,faceMesh} from '../site/vision.js';import {cut} from '../site/split.js';
+const q=new URLSearchParams(location.search),b=await createImageBitmap(await(await fetch(q.get('f'))).blob()),c=cut(b,0,0,b.width,b.height,b.width,b.height);
+const put=(x,h=430)=>{x.style.height=h+'px';o.append(x)};const C=[[0,0,0,0],[160,60,255],[255,160,0],[255,80,80],[0,150,255],[0,220,0]];
+const show=async(c,p)=>{const t0=performance.now(),l=await regions(c);t.textContent+=Math.round(performance.now()-t0)+'ms '+l[0].w+'x'+l[0].h+'\n';const g=cut(c,0,0,c.width,c.height,c.width,c.height),x=g.getContext('2d'),I=x.getImageData(0,0,g.width,g.height);for(let i=0;i<g.width*g.height;i++){let m=0;for(let k=1;k<6;k++)if(l[k].d[i]>l[m].d[i])m=k;if(m)for(let j=0;j<3;j++)I.data[i*4+j]=I.data[i*4+j]*.55+C[m][j]*.45}x.putImageData(I,0,0);x.fillStyle='#fff';const s=Math.max(1,g.width/260);p?.forEach(([a,b])=>x.fillRect(a,b,s,s));put(g)};
+await show(c);const l=await regions(c);let x0=1e9,x1=0,y0=1e9,y1=0;for(let i=0;i<c.width*c.height;i++)if(l[3].d[i]>.5){const x=i%c.width,y=i/c.width|0;x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y)}
+const s=(y1-y0)*2.4,cx=(x0+x1)/2,cy=(y0+y1)/2-(y1-y0)*.15,h=cut(c,cx-s/2,cy-s/2,s,s,768,768);put(cut(h,0,0,768,768,768,768));const p=await faceMesh(h);t.textContent+='cara '+!!p+'\n';await show(h,p);
+document.title='done'</script>

@@ -1,0 +1,9 @@
+<!DOCTYPE html><meta charset="utf-8"><script type="importmap">{"imports":{"three":"../site/lib/three.module.min.js"}}</script><body style="margin:0"><canvas id=c></canvas>
+<script type=module>
+// Dibuja los peinados. ?s=sexo&y=giro
+import * as T from 'three';import {RoomEnvironment} from '../site/lib/RoomEnvironment.js';import {loadHumanPackage} from '../site/lib/humanforge.js';import {Me} from '../site/avatar.js';import {SHAPES,HAIR} from '../site/catalog.js';
+const files=async u=>{if(u.endsWith('.gz')){const b=atob(await(await fetch(u+'.json')).json());return Uint8Array.from(b,x=>x.charCodeAt(0)).buffer}return(await fetch(u)).arrayBuffer()};
+const q=new URLSearchParams(location.search),pkg=await loadHumanPackage(new URL('../site/human',location.href).href,{fetch:files}),me=new Me(pkg),W=260,H=300;
+const S=new T.Scene();S.background=new T.Color('#c9cdd4');const r=new T.WebGLRenderer({canvas:c,antialias:true,preserveDrawingBuffer:true});r.setSize(W*9,H,false);r.setScissorTest(true);r.toneMapping=T.ACESFilmicToneMapping;S.environment=new T.PMREMGenerator(r).fromScene(new RoomEnvironment()).texture;S.environmentIntensity=.5;const l=new T.DirectionalLight('#fff',2);l.position.set(.9,3,3);S.add(l,me.root);
+for(let i=0;i<9;i++){await me.setBody({sex:q.get('s')||'m',age:25,height:172,weight:75,muscle:.5,mix:'mixed'},{skin:'caucasian',eyes:'brownlight',hair:HAIR[i],hairColor:'#17130f',tint:'#dfbfa4'});await me.wear([{id:'camisa',key:'tee',layer:2,shape:SHAPES.tee.shape}]);me.cur=null;me.update(.01);me.root.rotation.y=+(q.get('y')||.4);const k=new T.PerspectiveCamera(20,W/H,.1,20);k.position.set(0,1.6,1.35);k.lookAt(0,1.6,0);r.setViewport(i*W,0,W,H);r.setScissor(i*W,0,W,H);r.render(S,k)}
+document.title='done'</script>
