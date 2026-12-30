@@ -10,6 +10,12 @@ const DY = 0.01;        // alto de cada rebanada, en metros
 
 /** Todo lo que no cambia con las medidas: triángulos, pesos y zona de cada vértice. */
 const zoneKind = (z) => /Arm|Hand/.test(z) ? 'arm' : /Head|Eye/.test(z) ? 'head' : /Foot|Toe/.test(z) ? 'foot' : /Leg/.test(z) ? 'leg' : z ? 'torso' : '';
+function skinNormals(P, t) {
+  const n = new Float32Array(P.length);
+  for (let i = 0; i < t.length; i += 3) { const a = t[i] * 3, b = t[i + 1] * 3, c = t[i + 2] * 3, ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2], x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx; for (const q of [a, b, c]) { n[q] += x; n[q + 1] += y; n[q + 2] += z; } }
+  for (let i = 0; i < n.length; i += 3) { const l = Math.hypot(n[i], n[i + 1], n[i + 2]) || 1; n[i] /= l; n[i + 1] /= l; n[i + 2] /= l; }
+  return n;
+}
 export class BodyMap {
   constructor(pkg, H) {
     this.pkg = pkg;
@@ -56,18 +62,14 @@ export class BodyMap {
       near.push([v, best]);
     }
     const at = new Uint32Array(body.length + 1), list = []; body.forEach((v, i) => { list.push(...this.nb[v]); at[i + 1] = list.length; }); const nb = Uint16Array.from(list);
-    for (const g of 'FM') {
+    let out; for (const g of 'FM') {
       const m = pkg.morphs.get('macro/weightUp' + g); if (!m) continue;
       let D = new Float32Array(N * 3); for (let i = 0; i < m.idx.length; i++) for (let k = 0; k < 3; k++) D[m.idx[i] * 3 + k] = m.d[i * 3 + k] * m.scale;
-      let E = D.slice();
-      for (let it = 0; it < 90; it++) {
-        for (let i = 0; i < body.length; i++) {
-          const v = body[i] * 3, n = 0.6 / (at[i + 1] - at[i]); let x = 0, y = 0, z = 0;
-          for (let k = at[i]; k < at[i + 1]; k++) { const q = nb[k] * 3; x += D[q]; y += D[q + 1]; z += D[q + 2]; }
-          E[v] = D[v] * 0.4 + x * n; E[v + 1] = D[v + 1] * 0.4 + y * n; E[v + 2] = D[v + 2] * 0.4 + z * n;
-        }
-        [D, E] = [E, D];
-      }
+      // grosor parejo hacia afuera de la piel: el cuerpo engorda sin hundirse ni arrugarse
+      const smooth = (F, it) => { let G = F.slice(); while (it--) { for (let i = 0; i < body.length; i++) { const v = body[i] * 3, n = 0.6 / (at[i + 1] - at[i]); let x = 0, y = 0, z = 0; for (let k = at[i]; k < at[i + 1]; k++) { const q = nb[k] * 3; x += F[q]; y += F[q + 1]; z += F[q + 2]; } G[v] = F[v] * 0.4 + x * n; G[v + 1] = F[v + 1] * 0.4 + y * n; G[v + 2] = F[v + 2] * 0.4 + z * n; } [F, G] = [G, F]; } return F; };
+      out ??= smooth(skinNormals(B, this.tris), 30);
+      const th = new Float32Array(N * 3); for (const v of body) { const l = Math.hypot(out[v * 3], out[v * 3 + 1], out[v * 3 + 2]) || 1; th[v * 3] = Math.max(0, (D[v * 3] * out[v * 3] + D[v * 3 + 1] * out[v * 3 + 1] + D[v * 3 + 2] * out[v * 3 + 2]) / l); }
+      const t2 = smooth(th, 90); for (const v of body) { const l = Math.hypot(out[v * 3], out[v * 3 + 1], out[v * 3 + 2]) || 1; for (let k = 0; k < 3; k++) D[v * 3 + k] = out[v * 3 + k] / l * t2[v * 3] * (k === 1 ? 0.5 : 1); }
       for (const [v, l] of near) for (let k = 0; k < 3; k++) { let t = 0, w = 0; for (const [d, q] of l) { const x = 1 / (d + 1e-6); t += D[q * 3 + k] * x; w += x; } D[v * 3 + k] = t / w; }
       pkg.morphs.set('macro/weightExtra' + g, { idx: Uint16Array.from({ length: N }, (_, i) => i), d: D, scale: 1 });
     }
@@ -123,8 +125,9 @@ export class BodyMap {
     const hips = joint('Hips'), neck = joint('Neck'), head = joint('Head');
     const upL = joint('LeftUpLeg'), kneeL = joint('LeftLeg'), ankleL = joint('LeftFoot');
     // entrepierna: el punto más bajo del centro del cuerpo
-    let crotch = hips.y;
-    for (let v = 0; v < N; v++) if (this.isBody[v] && this.kind[v] !== 'foot' && Math.abs(P[v * 3]) < 0.012 && P[v * 3 + 1] > kneeL.y) crotch = Math.min(crotch, P[v * 3 + 1]);
+    // se elige en el cuerpo base: en cuerpos grandes los muslos se tocan y engañan a la medida
+    if (this.fork === undefined) { const B = this.pkg.base; let y = 9; for (let v = 0; v < N; v++) if (this.isBody[v] && this.kind[v] === 'torso' || this.kind[v] === 'leg') if (this.isBody[v] && Math.abs(B[v * 3]) < 0.004 && B[v * 3 + 1] < y) { y = B[v * 3 + 1]; this.fork = v; } }
+    const crotch = Math.min(hips.y, P[this.fork * 3 + 1]);
     const waist = joint('Spine').y;
     const chest = joint('Spine2').y;
     const lm = { P, nor, along, arms, armLen: arms.Left.L1 + arms.Left.L2, hips, neck, head, top, crotch, waist, chest, hipJ: upL, knee: kneeL.y, ankle: ankleL.y, armpit: arms.Left.s.y - 0.07 };
@@ -230,7 +233,7 @@ export function buildGarment(map, lm, s) {
   const upper = s.base === 'top' || s.base === 'dress';
 
   if (upper) {
-    const hem = s.base === 'dress' ? lm.waist - 0.04 : T.MathUtils.lerp(lm.waist + 0.02, lm.crotch - 0.0, s.length ?? 0.6);
+    const hem = s.base === 'dress' ? lm.waist - 0.04 : Math.max(T.MathUtils.lerp(lm.waist + 0.02, lm.crotch, s.length ?? 0.6), lm.crotch + ((s.length ?? 0.6) > 0.9 ? 0 : 0.06)); // el borde no baja entre las piernas
     yBot = hem; yTop = lm.neck.y;
     const c = lm.neck.clone(); c.y += 0.012; c.z += 0.012;
     const sl = (s.sleeve ?? 0.3);

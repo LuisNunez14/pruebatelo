@@ -45,8 +45,8 @@ function setScene() {
 function size() { const b = $('stage').getBoundingClientRect(); if (!b.width || !b.height) return; R.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); R.setSize(b.width, b.height, false); cam.aspect = b.width / b.height; cam.updateProjectionMatrix(); dirty = true; }
 const ZOOMY = { head: 0.90, top: 0.70, bottom: 0.34, ankle: 0.12, feet: 0.08 }, zoneOf = (c) => ZONE[c] ?? 'top';
 function aim() {
-  const H = body.height / 100, seat = pose === 'sentado' ? 0.75 : 1, full = H * 1.2 * (0.9 + 0.1 * seat), near = { head: 0.55, top: 0.95, bottom: 1.15, ankle: 0.6, feet: 0.5 }[zoneOf(cat)];
-  const span = full + (near - full) * zoom, y = H * 0.475 + (H * ZOOMY[zoneOf(cat)] - H * 0.475) * zoom, wide = Math.max(span, (1.0 + (0.5 - 1.0) * zoom) / cam.aspect), d = wide / 2 / Math.tan(cam.fov * Math.PI / 360);
+  const H = body.height / 100, seat = pose === 'sentado' ? 0.75 : 1, full = H * 1.2 * (0.9 + 0.1 * seat), hat = worn.gorra ? 0.16 : 0.05, near = { head: 0.6, top: 1.05, bottom: 1.15, ankle: 0.6, feet: 0.5 }[zoneOf(cat)];
+  const span = full + (near - full) * zoom, y0 = H * 0.475 + (H * ZOOMY[zoneOf(cat)] - H * 0.475) * zoom, y = zoom && pose !== 'sentado' && ['head', 'top'].includes(zoneOf(cat)) ? Math.max(y0, y0 + (H + hat - span / 2 - y0) * zoom) : y0, wide = Math.max(span, (1.0 + (0.5 - 1.0) * zoom) / cam.aspect), d = wide / 2 / Math.tan(cam.fov * Math.PI / 360);
   if (page === 'outfit') { // la persona entera entre los botones de arriba y los de abajo
     const h = Math.max(1, $('stage').clientHeight), top = 64, low = ($('oBottom').offsetHeight || 130) + 14, m = H * (pose === 'saludo' ? 1.12 : 1.03) / Math.max(120, h - top - low), sp = Math.max(m * h, 0.8 / cam.aspect), u = sp / h, dd = sp / 2 / Math.tan(cam.fov * Math.PI / 360), cy = H * 0.5 + (top - low) / 2 * u;
     cam.position.set(0, cy, dd); cam.lookAt(0, cy, 0); return;

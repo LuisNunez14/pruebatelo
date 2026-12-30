@@ -1,0 +1,13 @@
+<!DOCTYPE html><meta charset="utf-8"><script type="importmap">{"imports":{"three":"../site/lib/three.module.min.js"}}</script><body style="margin:0"><canvas id=c></canvas>
+<script type=module>
+// Dibuja cuerpos de distinto peso. ?b=sexo,altura,peso[,pecho,cintura,cadera];...&l=prenda,prenda&p=pose&y=giro&z=acercar
+import * as T from 'three';import {RoomEnvironment} from '../site/lib/RoomEnvironment.js';import {loadHumanPackage} from '../site/lib/humanforge.js';import {Me} from '../site/avatar.js';import {SHAPES} from '../site/catalog.js';
+const files=async u=>{if(u.endsWith('.gz')){const b=atob(await(await fetch(u+'.json')).json());return Uint8Array.from(b,x=>x.charCodeAt(0)).buffer}return(await fetch(u)).arrayBuffer()};
+const q=new URLSearchParams(location.search),pkg=await loadHumanPackage(new URL('../site/human',location.href).href,{fetch:files}),me=new Me(pkg);
+const item=k=>({id:SHAPES[k].cat,key:k,layer:SHAPES[k].layer,shape:SHAPES[k].shape});
+const L=(q.get('b')||'m,172,70;m,172,90;m,172,110;m,172,130;m,172,150').split(';').map(x=>x.split(',')),N=L.length,W=360,H=640;
+const S=new T.Scene();S.background=new T.Color('#24262c');const r=new T.WebGLRenderer({canvas:c,antialias:true,preserveDrawingBuffer:true});r.setSize(W*N,H,false);r.setScissorTest(true);r.toneMapping=T.ACESFilmicToneMapping;S.environment=new T.PMREMGenerator(r).fromScene(new RoomEnvironment()).texture;S.environmentIntensity=.45;const l=new T.DirectionalLight('#fff',2.3);l.position.set(.9,4.2,2.3);S.add(l,me.root);
+for(let i=0;i<N;i++){const[s,h,w,ch=0,wa=0,hi=0]=L[i],R=await me.setBody({sex:s,age:25,height:+h,weight:+w,muscle:+(q.get('m')||.5),chest:+ch,waist:+wa,hips:+hi,mix:'mixed'},{skin:'caucasian',eyes:'brownlight',hair:'short02',tint:'#e8cdb8'});
+console.log(L[i].join(),'peso',R.config.weight.toFixed(2),'pecho',R.result.chest.toFixed(0),'cintura',R.result.waist.toFixed(0),'cadera',R.result.hips.toFixed(0),'litros',R.result.litres.toFixed(0),JSON.stringify(R.config.detail));
+await me.wear((q.get('l')??'').split(',').filter(Boolean).map(item));me.pose=q.get('p')||'natural';me.cur=null;me.update(.01);me.root.rotation.y=+(q.get('y')||.35);const z=+(q.get('z')||0),k=new T.PerspectiveCamera(20,W/H,.1,20);k.position.set(0,z?1.2:.95,z?3:5.6);k.lookAt(0,z?1.15:.88,0);r.setViewport(i*W,0,W,H);r.setScissor(i*W,0,W,H);r.render(S,k)}
+document.title='done'</script>

@@ -56,7 +56,7 @@ export class Me {
     let k = H();
     const bis = (lo, hi, set, get, goal, n = 10) => { for (let i = 0; i < n; i++) { const x = (lo + hi) / 2; set(x); if (get(this.gauge(c, k)) < goal) lo = x; else hi = x; } };
     for (let r = 0; r < 2; r++) {
-      bis(0, 9, (x) => { c.weight = x; c.detail.belly = Math.min(0.5, Math.max(0, x - 1) * 0.12); }, (g) => g.litres, m.weight / 1.01, 12);
+      bis(0, 14, (x) => { c.weight = x; c.detail.belly = Math.min(0.5, Math.max(0, x - 1) * 0.12); }, (g) => g.litres, m.weight / 1.01, 12);
       k = H();
       for (const id of ['hips', 'waist', 'chest']) if (m[id]) bis(-1, 1, (x) => { c.detail[id] = x; }, (g) => g[id], m[id]);
     }
@@ -108,6 +108,7 @@ export class Me {
       tint(p.mesh.material, it.shape.color, it.shape.gray);
       p.mesh.castShadow = true;
     }
+    if (body) { const h = this.av.proxies.get('hair'); if (h) h.mesh.geometry.userData.at = null; } // el pelo se acomodó al cuerpo nuevo
     this.hide(items);
     this.av.group.traverse((o) => { if (o.isSkinnedMesh) { o.castShadow = !o.userData.softPass; o.receiveShadow = true; o.frustumCulled = false; } });
     this.restPose();
@@ -155,6 +156,10 @@ export class Me {
     for (const i of used) {
       const y = pos[i * 3 + 1], e = ease * (part === 'bottom' ? T.MathUtils.smoothstep(-y, -this.lm.waist, -this.lm.crotch + 0.1) * 0.9 + 0.1 : T.MathUtils.smoothstep(-y, -this.lm.neck.y, -this.lm.armpit) * 0.85 + 0.15);
       pos[i * 3] += nor[i * 3] * e; pos[i * 3 + 2] += nor[i * 3 + 2] * e;
+      { // en cuerpos grandes la piel crece más que la prenda: la tela siempre queda por fuera
+        const v = near[i] * 3, q = this.lm.nor, d = (pos[i * 3] - P[v]) * q[v] + (y - P[v + 1]) * q[v + 1] + (pos[i * 3 + 2] - P[v + 2]) * q[v + 2], h = Math.hypot(q[v], q[v + 2]), need = 0.006 + 0.012 * T.MathUtils.smoothstep(y, this.lm.hips.y, this.lm.waist);
+        if (part === 'bottom' && d < need && d > -0.09 && h > 0.35) { pos[i * 3] += (need - d) * q[v] / h; pos[i * 3 + 2] += (need - d) * q[v + 2] / h; }
+      }
       bx = Math.max(bx, Math.abs(pos[i * 3])); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
     }
     if (under) {
@@ -200,7 +205,9 @@ export class Me {
     const hair = av.proxies.get('hair'), cap = items.find((i) => i.shape.base === 'cap' || /fedora/.test(i.shape.proxy ?? ''));
     if (hair) {
       const g = hair.mesh.geometry; g.userData.full ??= g.index.array.slice();
-      const f = g.userData.full, p = g.attributes.position.array, y = this.lm.top - 0.112, k = [];
+      const f = g.userData.full, at = g.attributes.position, p0 = g.userData.at ??= at.array.slice(), p = p0, y = this.lm.top - 0.112, k = [];
+      // lo que sobresale del borde baja hasta él, para que el corte quede parejo
+      for (let i = 0; i < at.count; i++) { const t = p0[i * 3 + 1] - p0[i * 3 + 2] * 0.16; at.array[i * 3 + 1] = p0[i * 3 + 1] - (cap && t > y ? t - y : 0); } at.needsUpdate = true;
       for (let i = 0; i < f.length; i += 3) if (!cap || Math.min(p[f[i] * 3 + 1] - p[f[i] * 3 + 2] * 0.16, p[f[i + 1] * 3 + 1] - p[f[i + 1] * 3 + 2] * 0.16, p[f[i + 2] * 3 + 1] - p[f[i + 2] * 3 + 2] * 0.16) < y) k.push(f[i], f[i + 1], f[i + 2]);
       g.setIndex(k);
     }
