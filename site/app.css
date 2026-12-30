@@ -78,3 +78,4 @@ header .goback{background:var(--bg);margin:6px 0 6px -8px}#app[data-page=mirror]
 .slots{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.slot{display:grid;gap:4px;align-content:start;grid-template-rows:auto auto 1fr auto}.slot small{color:var(--soft);font-size:13px;line-height:1.3}.slot button{padding:0 6px;font-size:14px;margin-top:4px}
 .shotbox{height:150px;border-radius:12px;background:var(--fill);display:grid;place-items:center;overflow:hidden;color:var(--soft)}.shotbox img{width:100%;height:100%;object-fit:cover}.shotbox svg{width:52px;height:52px;stroke-width:1.4}
 .item{align-self:start}
+details.more{margin:14px 0}details.more summary{cursor:pointer;padding:12px 0;font-weight:600}details.more p{margin:0 0 10px}

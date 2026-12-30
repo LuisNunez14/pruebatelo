@@ -2,6 +2,7 @@
 import * as T from 'three';
 import { HumanAvatar, evaluateShape, readGlb, toFloat } from './lib/humanforge.js';
 import { buildBeard, buildGlasses } from './extras.js';
+import { EXTRA, Mold, bodyTargets } from './shape.js';
 import { BodyMap, buildGarment, buildSkirt, cullUnder, fabricMaterial, makeRoom, outer } from './garments.js';
 
 const X = new T.Vector3(1, 0, 0), Y = new T.Vector3(0, 1, 0), Z = new T.Vector3(0, 0, 1);
@@ -12,6 +13,7 @@ export class Me {
   constructor(pkg) {
     this.pkg = pkg;
     this.map = new BodyMap(pkg, { toFloat });
+    this.mold = new Mold(this.map); pkg.mold = (P, m) => this.mold.apply(P, m);
     this.av = new HumanAvatar(pkg);
     this.root = new T.Group(); this.root.add(this.av.group);
     this.worn = new Map(); this.pose = 'natural'; this.t = 1; this.cur = null; this.scale = 1;
@@ -31,45 +33,51 @@ export class Me {
     }
     const J = (n) => { const ids = this.pkg.manifest.bones[this.map.names.indexOf(n)].head; return ids.reduce((s, i) => s + P[i * 3 + 1], 0) / ids.length; };
     const h = (top - gy), k = scale ?? 1;
+    const E = this.edges ??= Uint16Array.from([...Array(t.length).keys()].flatMap((i) => { const a = t[i], b = t[i % 3 === 2 ? i - 2 : i + 1], K = this.map.kind; return a > b || !['torso', 'leg'].includes(K[a]) || !['torso', 'leg'].includes(K[b]) ? [] : [a, b]; }));
     const ring = (y) => {
       const pts = [];
-      for (let i = 0; i < t.length; i += 3) for (let e = 0; e < 3; e++) {
-        const a = t[i + e], b = t[i + (e + 1) % 3]; if (a > b || this.map.kind[a] === 'arm' || this.map.kind[b] === 'arm') continue;
-        const y0 = P[a * 3 + 1], y1 = P[b * 3 + 1]; if ((y0 - y) * (y1 - y) > 0 || y0 === y1) continue;
-        const s = (y - y0) / (y1 - y0); pts.push([P[a * 3] + (P[b * 3] - P[a * 3]) * s, P[a * 3 + 2] + (P[b * 3 + 2] - P[a * 3 + 2]) * s]);
+      for (let i = 0; i < E.length; i += 2) {
+        const a = E[i] * 3, b = E[i + 1] * 3, y0 = P[a + 1], y1 = P[b + 1]; if ((y0 - y) * (y1 - y) > 0 || y0 === y1) continue;
+        const s = (y - y0) / (y1 - y0); pts.push([P[a] + (P[b] - P[a]) * s, P[a + 2] + (P[b + 2] - P[a + 2]) * s]);
       }
       ext = [0, 2].map((_, j) => { let a = 9, b = -9; for (const p of pts) { a = Math.min(a, p[j]); b = Math.max(b, p[j]); } return b - a; });
-      return perimeter(pts) * k * 100;
+      return perimeterAt = perimeter(pts) * k * 100;
     };
-    let ext; const at = {}, see = (id, y) => { at[id] = { y: (y - gy) / h, w: ext[0] / h, d: ext[1] / h }; };
+    let ext, perimeterAt; const at = {}, see = (id, y) => { at[id] = { y: (y - gy) / h, w: ext[0] / h, d: ext[1] / h }; };
     const sp = J('Spine'), sp2 = J('Spine2'), hip = J('LeftUpLeg');
     let hips = 0; for (let y = hip - 0.08; y < hip + 0.06; y += 0.02) { const r = ring(y); if (r > hips) { hips = r; see('hips', y); } }
     let chest = 0; for (let y = sp2 - 0.02; y < sp2 + 0.10; y += 0.02) { const r = ring(y); if (r > chest) { chest = r; see('chest', y); } }
     let waist = 999; for (let y = sp; y < sp2; y += 0.02) { const r = ring(y); if (r < waist) { waist = r; see('waist', y); } }
-    return { height: h, litres: Math.abs(v) / 6 * k ** 3 * 1000, chest, waist, hips, at };
+    ring(gy + h * 0.6); see('navel', gy + h * 0.6); const navel = perimeterAt, depth = ext[1] * k * 100;
+    return { height: h, navel, depth, litres: Math.abs(v) / 6 * k ** 3 * 1000, chest, waist, hips, at };
   }
-  /** Busca el cuerpo que cumple altura, peso, pecho, cintura y cadera. */
+  /** Busca el cuerpo que cumple altura, peso y contornos, con el largo y grosor de cada parte según gente real y lo que se sabe de la persona. */
   solve(m) {
+    const { sex, height, weight, age, muscle, mix, chest, waist, hips, seen } = m, key = JSON.stringify([sex, height, weight, age, muscle, mix, chest, waist, hips, seen, EXTRA.map((k) => m[k])]), had = (this.solved ??= new Map()).get(key), s = had ?? this.search(m);
+    if (!had) { if (this.solved.size > 5) this.solved.clear(); this.solved.set(key, s); } return { ...s, config: { ...s.config, detail: { ...s.config.detail } } };
+  }
+  search(m) {
     const c = {
       gender: m.sex === 'f' ? 0 : m.sex === 'x' ? 0.5 : 1, age: clamp((m.age - 18) / 72, 0, 1), muscle: m.muscle ?? 0.5, weight: 0.5, height: clamp((m.height - 145) / 55, 0.02, 0.98),
-      proportions: 0.6, cupSize: m.sex === 'f' ? 0.5 : 0.4, firmness: 0.6, african: m.mix === 'african' ? 1 : 0, asian: m.mix === 'asian' ? 1 : 0, caucasian: m.mix === 'african' || m.mix === 'asian' ? 0 : 1, detail: {},
+      proportions: 0.6, cupSize: m.sex === 'f' ? 0.5 : 0.4, firmness: 0.6, african: m.mix === 'african' ? 1 : 0, asian: m.mix === 'asian' ? 1 : 0, caucasian: m.mix === 'african' || m.mix === 'asian' ? 0 : 1, detail: {}, mold: {},
     };
     if (!m.mix || m.mix === 'mixed') c.african = c.asian = c.caucasian = 1 / 3;
-    const H = () => m.height / 100 / this.gauge(c).height;
-    let k = H();
-    const bis = (lo, hi, set, get, goal, n = 10) => { for (let i = 0; i < n; i++) { const x = (lo + hi) / 2; set(x); if (get(this.gauge(c, k)) < goal) lo = x; else hi = x; } };
-    for (let r = 0; r < 2; r++) {
-      bis(0, 14, (x) => { c.weight = x; c.detail.belly = Math.min(0.5, Math.max(0, x - 1) * 0.12); }, (g) => g.litres, m.weight / 1.01, 12);
-      k = H();
-      for (const id of ['hips', 'waist', 'chest']) if (m[id]) bis(-1, 1, (x) => { c.detail[id] = x; }, (g) => g[id], m[id]);
+    const goal = bodyTargets(m), H = () => m.height / 100 / this.gauge(c).height; let k = H();
+    const bis = (lo, hi, set, get, want, n = 9) => { for (let i = 0; i < n; i++) { const x = (lo + hi) / 2; set(x); if (get(this.gauge(c, k)) < want) lo = x; else hi = x; } };
+    const read = () => { this.gauge(c, k); return this.mold.read(this.tmp, perimeter); };
+    for (let r = 0; r < 3; r++) {
+      const near = (x, d, lo, hi) => (r ? [Math.max(lo, x - d[r - 1]), Math.min(hi, x + d[r - 1])] : [lo, hi]), n = r ? 5 : 7;
+      bis(...near(c.weight, [0.6, 0.2], 0, 14), (x) => { c.weight = x; }, (g) => g.litres, m.weight / 1.01, r ? 6 : 10); k = H();
+      for (const id of ['hips', 'waist', 'chest']) bis(...near(c.detail[id], [0.4, 0.15], -1, 1), (x) => { c.detail[id] = x; }, (g) => (id === 'waist' && !m.waist ? g.navel : g[id]), goal[id], n);
+      bis(...near(c.detail.belly, [0.2, 0.1], -0.3, 0.42), (x) => { c.detail.belly = x; }, (g) => g.depth, goal.belly, n - 1);
+      for (let q = 0; q < 2; q++) { this.mold.fit(c.mold, read(), goal, k * 100); k = H(); }
     }
-    k = H();
-    return { config: c, scale: k, result: this.gauge(c, k) };
+    const result = this.gauge(c, k); return { config: c, scale: k, result, goal, sizes: this.mold.read(this.tmp, perimeter) };
   }
 
   async setBody(m, look) {
     const s = this.solve(m);
-    this.scale = s.scale; this.result = s.result; this.root.scale.setScalar(s.scale);
+    this.scale = s.scale; this.result = s.result; this.goal = s.goal; this.root.scale.setScalar(s.scale);
     const age = m.age < 40 ? 'young' : m.age < 62 ? 'middleage' : 'old', sex = m.sex === 'f' ? 'female' : 'male';
     this.look = { ...look }; this.base = { ...s.config, skin: `${age}_${look.skin ?? 'caucasian'}_${sex}`, skinTint: look.tint ?? '#ffffff', eyes: look.eyes ?? 'brown', hair: look.hair || null, hairColor: look.hairColor ?? '#1a1412', eyebrows: look.face && !look.glasses ? null : (sex === 'female' ? 'eyebrow002' : 'eyebrow001'), eyebrowColor: look.hairColor ?? '#1a1412', eyelashes: look.face && !look.glasses ? null : (sex === 'female' ? 'eyelashes02' : 'eyelashes01') };
     await this.refresh(true);

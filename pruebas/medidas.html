@@ -1,0 +1,18 @@
+<!DOCTYPE html><meta charset="utf-8"><script type="importmap">{"imports":{"three":"../site/lib/three.module.min.js"}}</script><body style="margin:0;background:#cfd2d6">
+<script type=module>
+// ¿Qué tan bien mide la app? Dibuja cuerpos de medidas conocidas, los "fotografía" y los mide solo con altura, peso y edad.
+// ?b=sexo,altura,peso,pecho,cintura,cadera[,hombros];...&l=prendas&s=1 (también de lado)&cut=0.93 (corta los pies)
+import * as T from 'three';import {RoomEnvironment} from '../site/lib/RoomEnvironment.js';import {loadHumanPackage} from '../site/lib/humanforge.js';import {Me} from '../site/avatar.js';import {SHAPES} from '../site/catalog.js';import {measure} from '../site/scan.js';import {bodyTargets} from '../site/shape.js';
+const files=async u=>{if(u.endsWith('.gz')){const b=atob(await(await fetch(u+'.json')).json());return Uint8Array.from(b,x=>x.charCodeAt(0)).buffer}return(await fetch(u)).arrayBuffer()};
+const q=new URLSearchParams(location.search),pkg=await loadHumanPackage(new URL('../site/human',location.href).href,{fetch:files}),me=new Me(pkg),item=k=>({id:SHAPES[k].cat,key:k,layer:SHAPES[k].layer,shape:SHAPES[k].shape});
+const S=new T.Scene();S.background=new T.Color('#c9ccc6');const r=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});r.toneMapping=T.ACESFilmicToneMapping;S.environment=new T.PMREMGenerator(r).fromScene(new RoomEnvironment()).texture;S.environmentIntensity=.5;const l=new T.DirectionalLight('#fff',2);l.position.set(.9,4.2,2.3);S.add(l,me.root);
+const snap=(y,w=600,h=900)=>{r.setSize(w,h,false);const k=new T.PerspectiveCamera(40,w/h,.1,20);k.position.set(0,1.25,2.9);k.lookAt(0,.92,0);me.root.rotation.y=y;r.render(S,k);const cut=+(q.get('cut')||1),c=document.createElement('canvas');c.width=w;c.height=Math.round(h*cut);c.getContext('2d').drawImage(r.domElement,0,0);document.body.append(c);return c};
+const names=['chest','waist','hips','shoulders'];
+for(const L of (q.get('b')||'m,172,82,108,100,102;m,178,75,97,82,95;f,163,65,94,76,103').split(';').map(x=>x.split(','))){
+const real={sex:L[0],height:+L[1],weight:+L[2],age:30,chest:+L[3]||0,waist:+L[4]||0,hips:+L[5]||0,shoulders:+L[6]||0,mix:'mixed'},R=await me.setBody(real,{skin:'caucasian',eyes:'brownlight',hair:'short02',tint:'#e8cdb8'});
+await me.wear((q.get('l')??'tee,jeans').split(',').filter(Boolean).map(item));me.pose=q.get('p')||'natural';me.cur=null;me.update(.01);const front=snap(0),side=q.get('s')?snap(Math.PI/2):null,base={sex:L[0],height:+L[1],weight:+L[2],age:30,mix:'mixed'};
+const m=await measure({front,side,body:()=>me.solve(base)});if(m.error){console.log(L.join(),'ERROR',m.error);continue}
+const u=m.scale.u,k=R.scale*100,z=R.sizes,y=n=>((u.floor-u.mid(n))/u.cm).toFixed(1);
+window.D=1;console.log(L.join(),'entera',m.whole,'px/cm',u.cm.toFixed(2),'| hombro',y('Shoulder'),(z.acromion*k).toFixed(1),'cadera',y('Hip'),(z.hips0*k).toFixed(1),'rodilla',y('Knee'),(z.knee*k).toFixed(1),'tobillo',y('Ankle'),(z.ankleY*k).toFixed(1),'ancho',(Math.abs(m.scale.kp.leftShoulder.x-m.scale.kp.rightShoulder.x)/u.cm).toFixed(1),(z.shoulderX*2*k).toFixed(1));
+const p=bodyTargets(base),f=bodyTargets({...base,seen:m.seen}),t={...R.goal,waist:R.result.navel};console.log('   medida: real / solo peso / visto / final  ',[...names,'forearm','inseam','acromion','belly','headB'].map(n=>`${n} ${(n==='chest'||n==='hips'?R.result[n]:t[n]).toFixed(0)}/${p[n].toFixed(0)}/${m.seen[n]?.[0].toFixed(1)??'-'}/${f[n].toFixed(0)}`).join('  '))}
+document.title='done'</script>
