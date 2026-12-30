@@ -13,7 +13,7 @@ h1{font-size:24px;font-weight:800;letter-spacing:-.03em;margin:8px 0;pointer-eve
 #views{position:absolute;right:8px;top:calc(56px + env(safe-area-inset-top));display:grid;gap:6px}
 #views button,.arrow{background:color-mix(in srgb,var(--bg) 82%,transparent);font-size:14px;font-weight:600;padding:0 12px}
 #views button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
-.arrow{position:absolute;top:66%;margin-top:-24px;width:48px;height:48px;padding:0;border-radius:50%;display:grid;place-items:center}#prev{left:10px}#next{right:10px}
+.arrow{position:absolute;top:min(max(66%,calc(288px + env(safe-area-inset-top))),calc(100% - 30px));margin-top:-24px;width:48px;height:48px;padding:0;border-radius:50%;display:grid;place-items:center}#prev{left:10px}#next{right:10px}
 svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;display:block}
 #hint{position:absolute;left:16px;right:16px;bottom:8px;margin:0 auto;max-width:34em;text-align:center;font-size:14px;color:var(--soft);pointer-events:none;transition:opacity .4s}#hint.off{opacity:0}
 #badge{position:absolute;left:50%;bottom:34px;transform:translate(-50%,8px);background:var(--ink);color:var(--bg);font-weight:700;padding:8px 16px;border-radius:999px;opacity:0;transition:.2s;pointer-events:none;max-width:80%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#badge.on{opacity:1;transform:translate(-50%,0)}
