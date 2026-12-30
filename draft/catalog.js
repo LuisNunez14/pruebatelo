@@ -5,6 +5,7 @@ export const SHAPES = {
   tee: S('camisa', 2, { base: 'top', sleeve: 0.3, length: 0.68, neck: 'redondo', ease: 0.017 }, ['chest']),
   long: S('camisa', 2, { base: 'top', sleeve: 1, length: 0.68, neck: 'redondo', ease: 0.016 }, ['chest']),
   shirt: S('camisa', 2, { base: 'top', sleeve: 1, length: 0.78, neck: 'camisa', ease: 0.018, detail: 'botones' }, ['chest']),
+  camp: S('camisa', 2, { base: 'top', sleeve: 0.34, length: 0.76, neck: 'camisa', ease: 0.02, detail: 'botones' }, ['chest']),
   polo: S('camisa', 2, { base: 'top', sleeve: 0.32, length: 0.7, neck: 'camisa', ease: 0.016, detail: 'polo' }, ['chest']),
   tank: S('camisa', 2, { base: 'top', sleeve: 0, length: 0.66, neck: 'amplio', ease: 0.012 }, ['chest']),
   sweater: S('camisa', 2, { base: 'top', sleeve: 1, length: 0.66, neck: 'redondo', ease: 0.024, fabric: 'punto' }, ['chest']),

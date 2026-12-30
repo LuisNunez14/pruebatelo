@@ -3,7 +3,7 @@ import * as T from 'three';
 import { RoomEnvironment } from './lib/RoomEnvironment.js';
 import { loadHumanPackage } from './lib/humanforge.js';
 import { Me } from './avatar.js';
-import { POINTS, bakeFace, fitFace } from './face.js';
+import { POINTS, bakeSkin, fitFace } from './face.js';
 import * as store from './store.js';
 import { WORDS } from './words.js';
 import { CATS, FIRST, HAIR, HAIRC, SAMPLES, SHAPES, SKINS, ZONE } from './catalog.js';
@@ -80,7 +80,7 @@ function fitText(it) {
 const texCache = new Map();
 async function photoTex(it) {
   if (!it.tex || !it.usePhoto) return null; const k = it.id + it.rev;
-  if (!texCache.has(k)) texCache.set(k, createImageBitmap(it.tex).then((b) => { const c = document.createElement('canvas'); c.width = b.width; c.height = b.height; c.getContext('2d').drawImage(b, 0, 0); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; return t; }));
+  if (!texCache.has(k)) texCache.set(k, createImageBitmap(it.tex).then((b) => { const c = document.createElement('canvas'); c.width = b.width; c.height = b.height; c.getContext('2d').drawImage(b, 0, 0); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; if (it.tile) { t.wrapS = t.wrapT = T.MirroredRepeatWrapping; } return t; }));
   return texCache.get(k);
 }
 async function toWear(it) {
@@ -89,7 +89,7 @@ async function toWear(it) {
   if (it.len !== undefined && 'length' in s) s.length = it.len; if (it.slv !== undefined && s.sleeve > 0) s.sleeve = it.slv;
   if (s.tpl && it.fabric === d.shape.fabric) delete s.fabric; if (s.tpl && !it.usePhoto) delete s.fabric;
   const f = fitOf(it); if (f) { const e = (s.room ? f.n - s.room : f.n) / 100 / (2 * Math.PI); s.ease = s.tpl ? Math.max(-0.006, Math.min(0.06, e)) : Math.max(0.004, Math.min(0.08, e)); }
-  if (!s.proxy) s.photo = await photoTex(it); if (it.torso) s.torso = 1;
+  if (!s.proxy) s.photo = await photoTex(it); if (it.torso) s.torso = 1; if (it.tile && s.photo) { s.tile = s.torso = 1; if (s.detail === 'botones') s.detail = 'ninguno'; }
   return { id: it.id, key: it.id + (it.rev ?? 0) + JSON.stringify([s.ease, s.length, s.color]), layer: d.layer, shape: s };
 }
 async function dress() {
@@ -212,6 +212,12 @@ function endOutfit(dx, dy, z) {
 async function pieces(photo, back, origin = 'own', old, alive) {
   let r; try { const { split, describe } = await import('./split.js'); r = await split(photo, (k) => { const s = $('f-wait'); if (s) s.textContent = W['wait_' + k]; }); if (!r) return false; if (alive && !alive()) return true; review(r.pieces, describe, photo, back, origin, old); return true; } catch (e) { console.warn('separar', e.message); return false; }
 }
+/** Guarda una prenda separada de una foto. `old`: la que reemplaza. */
+async function keepPiece(p, name, origin, old) {
+  const d = { id: old?.id ?? 'p-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), cat: SHAPES[p.shape].cat, shape: p.shape, name, color: p.color, origin, split: 1, pic: await blob(p.pic, 'image/png'), m: old?.m ?? {}, rev: (old?.rev ?? -1) + 1, usePhoto: !!p.tex && !!p.print };
+  if (p.tex) { d.tex = await blob(p.tex, 'image/jpeg', 0.9); d.torso = 1; } if (p.tile) { d.tile = p.tile; delete d.torso; } if (p.len !== undefined) d.len = p.len; await store.put(d); return d;
+}
+function wearMade(made) { if (made.some((d) => ['camisa', 'pantalon', 'chaqueta'].includes(d.cat))) { delete worn.vestido; if (made.some((d) => d.cat === 'camisa')) delete worn.chaqueta; } for (const d of made) worn[d.cat] = d.id; }
 function review(ps, describe, photo, back, origin, old) {
   const rows = ps.map((p, n) => {
     const auto = () => describe(p.shape, p.color, lang, p.pattern, p.noun), name = el('input', { id: 'r-n' + n, value: auto(), maxLength: 80, 'aria-label': W.name, oninput: () => { p.own = 1; } }), use = el('input', { id: 'r-u' + n, type: 'checkbox', checked: true, 'aria-label': W.keepIt, onchange: () => { row.classList.toggle('no', !use.checked); count(); } });
@@ -221,9 +227,9 @@ function review(ps, describe, photo, back, origin, old) {
   });
   const go1 = el('button', { type: 'button', className: 'main', onclick: async () => {
     const l = rows.filter((q) => q.use.checked); if (!l.length) return; go1.disabled = true; const o = document.querySelector('[name=r-origin]:checked').value, made = [];
-    try { for (const { p, name } of l) { const d = { id: 'p-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), cat: SHAPES[p.shape].cat, shape: p.shape, name: name.value.trim() || describe(p.shape, p.color, lang), color: p.color, origin: o, split: 1, pic: await blob(p.pic, 'image/png'), m: {}, rev: 0, usePhoto: !!p.tex && !!p.print }; if (p.tex) { d.tex = await blob(p.tex, 'image/jpeg', 0.9); d.torso = 1; } if (p.len !== undefined) d.len = p.len; await store.put(d); made.push(d); } } catch { await Promise.all(made.map((d) => store.del(d.id).catch(() => {}))); go1.disabled = false; return toast('saveFail'); }
+    try { for (const { p, name } of l) { made.push(await keepPiece(p, name.value.trim() || describe(p.shape, p.color, lang), o)); } } catch { await Promise.all(made.map((d) => store.del(d.id).catch(() => {}))); go1.disabled = false; return toast('saveFail'); }
     list.push(...made); if (old && $('r-old')?.checked) { await store.del(old.id).catch(() => {}); list = list.filter((q) => q.id !== old.id); if (worn[old.cat] === old.id) delete worn[old.cat]; }
-    if (made.some((d) => ['camisa', 'pantalon', 'chaqueta'].includes(d.cat))) { delete worn.vestido; if (made.some((d) => d.cat === 'camisa')) delete worn.chaqueta; } for (const d of made) worn[d.cat] = d.id;
+    wearMade(made);
     cat = made[0].cat; shut(); go('mirror'); $('toast').textContent = ''; toast(say('savedN', { n: made.length })); save(); await dress(); dirty = true;
   } });
   const count = () => { const n = rows.filter((q) => q.use.checked).length; go1.textContent = say(n === 1 ? 'keep1' : 'keepN', { n }); go1.disabled = !n; }; count();
@@ -290,7 +296,7 @@ function editor(it, forCat, single) {
   const shapeSel = el('select', { id: 'f-shape', onchange: () => drawExtra() }, ...SHAPE_KEYS.map((k) => el('option', { value: k }, W[k]))); shapeSel.value = d.shape;
   const fab = el('select', { id: 'f-fabric' }, ...FABRICS.map((f) => el('option', { value: f }, W[f]))), color = el('input', { id: 'f-color', type: 'color', value: d.color, oninput: () => { d.asis = 0; } });
   const extra = el('div', { style: 'display:grid;gap:14px' }), img = el('img', { className: 'shot', alt: '', hidden: !d.pic, src: d.pic ? urlOf(d) : '' }), use = el('input', { id: 'f-use', type: 'checkbox', checked: d.usePhoto !== false }), useRow = el('label', { className: 'check', htmlFor: 'f-use', hidden: !d.tex }, use, W.usephoto);
-  const file = el('input', { id: 'f-photo', type: 'file', accept: 'image/*', hidden: true, onchange: async () => { const f = single instanceof File ? single : file.files[0]; if (!f) return; const send = form.querySelector('[type=submit]'); pickB.disabled = send.disabled = true; wait.hidden = false; try { if (!single && isNew) { const big = await readPhoto(f, 1400); if (await pieces(big, () => { editor(null, forCat, f); }, d.origin, null, () => file.isConnected && $('sheet').open)) return; } } catch { /* sigue como una sola prenda */ } pickB.disabled = send.disabled = false; wait.hidden = true; try { const full = await readPhoto(f, 900); d.pic = await blob(full); delete d.split; delete d.torso; const c = cutout(full); d.tex = await blob(c.canvas, 'image/jpeg', 0.9); color.value = d.color = c.color; d.asis = 0; img.src = URL.createObjectURL(d.pic); img.hidden = false; useRow.hidden = false; pickB.textContent = W.change; } catch { toast('badPhoto'); } } });
+  const file = el('input', { id: 'f-photo', type: 'file', accept: 'image/*', hidden: true, onchange: async () => { const f = single instanceof File ? single : file.files[0]; if (!f) return; const send = form.querySelector('[type=submit]'); pickB.disabled = send.disabled = true; wait.hidden = false; try { if (!single && isNew) { const big = await readPhoto(f, 1400); if (await pieces(big, () => { editor(null, forCat, f); }, d.origin, null, () => file.isConnected && $('sheet').open)) return; } } catch { /* sigue como una sola prenda */ } pickB.disabled = send.disabled = false; wait.hidden = true; try { const full = await readPhoto(f, 900); d.pic = await blob(full); delete d.split; delete d.torso; delete d.tile; const c = cutout(full); d.tex = await blob(c.canvas, 'image/jpeg', 0.9); color.value = d.color = c.color; d.asis = 0; img.src = URL.createObjectURL(d.pic); img.hidden = false; useRow.hidden = false; pickB.textContent = W.change; } catch { toast('badPhoto'); } } });
   const wait = el('p', { id: 'f-wait', className: 'soft', role: 'status', hidden: true }, W.wait_load);
   const pickB = el('button', { type: 'button', className: 'second', onclick: () => file.click() }, d.pic ? W.change : W.choose), origins = isNew || d.origin !== 'sample' ? ['own', 'web'] : ['sample', 'own', 'web'];
   function drawExtra() {
@@ -322,30 +328,47 @@ const skinHex = (i) => { const [b, t] = SKINS[i], [r, g, l] = { caucasian: [231,
 function drawMe(msg) {
   const f = { ...body }, num = (k, lab, opt) => el('label', { htmlFor: 'b-' + k }, W[lab], el('input', { id: 'b-' + k, type: 'number', inputMode: 'decimal', step: 'any', value: f[k] || '', placeholder: opt ? W.optional : '', oninput: (e) => { f[k] = parseFloat(e.target.value) || 0; } }));
   const seg = (k, opts, draw) => { const box = el('div', { className: 'seg' }), re = () => box.replaceChildren(...opts.map((o) => draw(o, f[k] === o, () => { f[k] = o; re(); }))); re(); return box; }, sw = (c) => (o, on, set) => el('button', { type: 'button', className: 'sw', style: `background:${c(o)}`, 'aria-label': c(o), 'aria-pressed': on, onclick: set });
-  const skinCol = SKINS.map((_, i) => skinHex(i));
+  // el tono de la foto aparece como una opción más
+  const skinCol = SKINS.map((_, i) => skinHex(i)), mineTone = f.tone && !skinCol.includes(f.tone) ? f.tone : face?.skin && !f.tone ? hexOf(face.skin) : null, toneSeg = () => { const box = el('div', { className: 'seg' }), now = () => f.tone ?? (face ? mineTone : skinCol[f.skin ?? 2]), re = () => box.replaceChildren(...[...(mineTone ? [mineTone] : []), ...skinCol].map((h) => el('button', { type: 'button', className: 'sw', style: `background:${h}`, 'aria-label': h === mineTone ? W.toneMine : h, 'aria-pressed': now() === h, onclick: () => { f.tone = h; re(); } }))); re(); return box; };
   const note = el('p', { className: 'soft', role: 'status' }, msg ?? (me?.result ? say('result', { c: Math.round(me.result.chest), w: Math.round(me.result.waist), h: Math.round(me.result.hips) }) : ''));
   const form = el('form', { onsubmit: async (e) => { e.preventDefault(); if (!(f.height >= 120 && f.height <= 220 && f.weight >= 30 && f.weight <= 200 && f.age >= 18 && f.age <= 90)) { note.textContent = W.badNumbers; return; } note.textContent = W.applying; await new Promise((r) => setTimeout(r, 40)); body = f; await store.set('body', body).catch(() => toast('saveFail')); await reshape(); const kg = me.result.litres * 1.01; toast('saved'); drawMe(Math.abs(kg - body.weight) > 3.5 ? say('offWeight', { k: Math.round(kg), g: body.weight }) : undefined); } },
     el('fieldset', {}, el('legend', {}, W.sex), seg('sex', ['m', 'f'], (o, on, set) => el('button', { type: 'button', className: 'chip', 'aria-pressed': on, onclick: set }, o === 'm' ? W.male : W.female))), el('div', { className: 'two' }, num('height', 'height'), num('weight', 'weight'), num('age', 'age'), num('chest', 'chest', 1), num('waist', 'waist', 1), num('hips', 'hips', 1)),
-    el('label', { htmlFor: 'b-muscle' }, W.muscle, el('input', { id: 'b-muscle', type: 'range', min: 0.2, max: 1, step: 0.05, value: f.muscle, oninput: (e) => { f.muscle = +e.target.value; } })), !face && el('fieldset', {}, el('legend', {}, W.skin), seg('skin', SKINS.map((_, i) => i), sw((i) => skinCol[i]))),
-    el('fieldset', {}, el('legend', {}, W.hair), el('label', { htmlFor: 'b-hair', 'aria-label': W.hair }, el('select', { id: 'b-hair', value: f.hair ?? '', onchange: (e) => { f.hair = e.target.value || null; } }, el('option', { value: '' }, W.bald), ...HAIR.map((h, i) => el('option', { value: h, selected: h === f.hair }, `${W.hair} ${i + 1}`))))), el('fieldset', {}, el('legend', {}, W.haircolor), seg('hairColor', HAIRC, sw((c) => c))), el('div', { className: 'acts' }, el('button', { type: 'submit', className: 'main' }, W.apply)), note);
+    el('label', { htmlFor: 'b-muscle' }, W.muscle, el('input', { id: 'b-muscle', type: 'range', min: 0.2, max: 1, step: 0.05, value: f.muscle, oninput: (e) => { f.muscle = +e.target.value; } })), el('fieldset', {}, el('legend', {}, W.skin), toneSeg()),
+    el('fieldset', {}, el('legend', {}, W.hair), el('label', { htmlFor: 'b-hair', 'aria-label': W.hair }, el('select', { id: 'b-hair', value: f.hair ?? '', onchange: (e) => { f.hair = e.target.value || null; } }, el('option', { value: '' }, W.bald), ...HAIR.map((h, i) => el('option', { value: h, selected: h === f.hair }, say('hairN', { n: i + 1 })))))), el('fieldset', {}, el('legend', {}, W.haircolor), seg('hairColor', HAIRC.includes(f.hairColor) ? HAIRC : [f.hairColor, ...HAIRC], sw((c) => c))), el('div', { className: 'two' }, ...lookFields('b-', f)), el('div', { className: 'acts' }, el('button', { type: 'submit', className: 'main' }, W.apply)), note);
   form.querySelector('#b-hair').value = f.hair ?? '';
-  const file = el('input', { id: 'face-file', type: 'file', accept: 'image/*', hidden: true, onchange: async () => { if (!file.files[0]) return; try { const c = await readPhoto(file.files[0], 1800); toast('wait_face'); const f = await seeFace(c); if (f) faceEditor(f.photo, f.pts); else faceEditor(await readPhoto(file.files[0], 1400)); } catch { toast('badPhoto'); } } }); let sure = false;
+  const file = el('input', { id: 'face-file', type: 'file', accept: 'image/*', hidden: true, onchange: async () => { if (!file.files[0]) return; try { const c = await readPhoto(file.files[0], 3000); toast('wait_vision'); const f = await seeMe(c); if (f) faceEditor(f.photo, f.pts, f); else faceEditor(await readPhoto(file.files[0], 1400)); } catch { toast('badPhoto'); } } }); let sure = false;
   const bk = el('input', { id: 'bk-file', type: 'file', accept: '.json,application/json', hidden: true, onchange: () => bk.files[0] && restore(bk.files[0]) });
   $('me').replaceChildren(el('h2', {}, W.meTitle), el('p', { className: 'soft' }, store.persistent ? W.meIntro : W.noSave), el('div', { className: 'call' }, el('div', {}, el('b', {}, W.photoMe), el('p', {}, W.photoMeTip)), el('button', { type: 'button', id: 'fromPhotos', className: 'main', onclick: () => photoMe() }, W.photoMeGo)), el('h3', {}, W.byHand), form, el('h3', {}, W.face), el('p', { className: 'soft' }, W.faceTip), el('div', { className: 'acts' }, el('button', { type: 'button', className: face ? 'second' : 'main', onclick: () => file.click() }, W.facePick), face && el('button', { type: 'button', className: 'danger', onclick: async () => { face = null; faceMap = null; await store.set('face', null).catch(() => {}); await reshape(); drawMe(); } }, W.faceOff), file),
     el('h3', {}, W.privacy), el('p', { className: 'soft' }, W.privacyText), el('div', { className: 'acts' }, el('button', { type: 'button', className: 'second', onclick: backup }, W.backup), el('button', { type: 'button', className: 'second', onclick: () => bk.click() }, W.restore), bk, el('button', { type: 'button', className: 'danger', onclick: async (e) => { if (!sure) { sure = true; e.target.textContent = W.wipeYes; e.target.before(el('p', { style: 'flex-basis:100%;margin:0' }, W.wipeSure)); return; } await store.wipe().catch(() => toast('saveFail')); body = { ...DEF }; face = null; faceMap = null; list = SAMPLES.map((s) => ({ ...s })); worn = { ...FIRST }; types = []; cat = 'camisa'; texCache.clear(); urls.forEach((u) => URL.revokeObjectURL(u)); urls.clear(); await reshape(); drawAll(); } }, W.wipe)), el('p', { className: 'soft', style: 'margin-top:20px' }, W.credits));
 }
+/** Rasgos que se eligen o salen de la foto. */
+const BEARDS = [null, { kind: 1, power: 0.45, length: 0 }, { kind: 1, power: 0.65, length: 0.005 }, { kind: 1, power: 0.8, length: 0.013 }, { kind: 2, power: 0.7, length: 0.005 }, { kind: 3, power: 0.65, length: 0.005 }], FUZZ = [0, 0.45, 1];
+const beardN = (b) => (!b ? 0 : b.kind === 2 ? 4 : b.kind === 3 ? 5 : !b.length ? 1 : b.length < 0.0095 ? 2 : 3), fuzzN = (v) => (!v ? 0 : v < 0.7 ? 1 : 2), GL = ['rect', 'square', 'round', 'aviator'];
+const rgbOf = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)), hexOf = (c) => '#' + c.map((v) => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('');
+/** Caras guardadas antes de medir la piel: se toma el color de las mejillas. */
+function cheekTone(c, pts) { const x = c.getContext('2d', { willReadFrequently: true }), l = []; for (const [e, m] of [[0, 3], [1, 4]]) { const d = x.getImageData(Math.round((pts[e][0] * 0.6 + pts[m][0] * 0.4) * c.width) - 4, Math.round((pts[e][1] * 0.42 + pts[m][1] * 0.58) * c.height) - 4, 8, 8).data; for (let i = 0; i < d.length; i += 4) l.push([d[i], d[i + 1], d[i + 2]]); } return [0, 1, 2].map((k) => l.map((p) => p[k]).sort((p, q) => p - q)[l.length >> 1]); }
 async function reshape() {
-  const [skin, tint] = SKINS[body.skin] ?? SKINS[2]; me.faceMap = null;
+  me.faceMap = null; let photo = null, skin0 = face?.skin; if (face) { const b = await createImageBitmap(face.photo); photo = document.createElement('canvas'); photo.width = b.width; photo.height = b.height; photo.getContext('2d', { willReadFrequently: true }).drawImage(b, 0, 0); skin0 ??= cheekTone(photo, face.pts); }
+  const tone = body.tone ? rgbOf(body.tone) : face ? skin0 : rgbOf(skinHex(body.skin ?? 2)), dark = tone[0] * 0.21 + tone[1] * 0.72 + tone[2] * 0.07 < 92, beard = body.beard ?? null;
   const solve = me.solve.bind(me); me.solve = (m) => { const s = solve(m); if (face?.shape) Object.assign(s.config.detail, face.shape); return s; };
-  await me.setBody({ ...body, mix: 'mixed' }, { skin, tint: face ? '#ffffff' : tint, hair: body.hair, hairColor: body.hairColor, eyes: 'brownlight', face: !!face }); me.solve = solve;
-  if (face) { const c = document.createElement('canvas'), b = await createImageBitmap(face.photo); c.width = b.width; c.height = b.height; c.getContext('2d', { willReadFrequently: true }).drawImage(b, 0, 0); faceMap?.dispose(); faceMap = new T.CanvasTexture(await bakeFace(R, me, c, face.pts)); faceMap.flipY = false; faceMap.colorSpace = T.SRGBColorSpace; faceMap.anisotropy = 4; me.faceMap = faceMap; me.av.skinMat.map = faceMap; me.av.skinMat.needsUpdate = true; }
+  await me.setBody({ ...body, mix: 'mixed' }, { skin: dark ? 'african' : 'caucasian', hair: body.hair, hairColor: body.hairColor, eyes: 'brownlight', face: !!face, beard: beard && { ...beard, color: body.hairColor }, glasses: body.glasses ?? null }); me.solve = solve;
+  faceMap?.dispose(); faceMap = new T.CanvasTexture(await bakeSkin(R, me, { photo, pts: face?.pts, skin: skin0, slope: face?.slope, sharp: face?.sharp, tone, beard: beard?.kind, power: beard?.power, hair: body.hairColor, body: body.fuzz ?? 0, lens: !!face?.lens }));
+  faceMap.flipY = false; faceMap.colorSpace = T.SRGBColorSpace; faceMap.anisotropy = 4; me.faceMap = faceMap; me.av.skinMat.map = faceMap; me.av.skinMat.color.set('#ffffff'); me.av.skinMat.needsUpdate = true;
   await dress(); drawRail();
 }
+/** Guarda solo el recorte de la cara y su forma. `t`: lo que se vio en la foto. */
+async function makeFace(photo, pts, t = {}) {
+  const xs = pts.map((p) => p[0] * photo.width), ys = pts.map((p) => p[1] * photo.height), w = Math.max(...xs) - Math.min(...xs), h = Math.max(...ys) - Math.min(...ys), x0 = Math.max(0, Math.min(...xs) - w * 0.25), y0 = Math.max(0, Math.min(...ys) - h * 0.8), x1 = Math.min(photo.width, Math.max(...xs) + w * 0.25), y1 = Math.min(photo.height, Math.max(...ys) + h * 0.25), c = document.createElement('canvas'), k = Math.min(1, 1024 / Math.max(x1 - x0, y1 - y0)); c.width = Math.round((x1 - x0) * k); c.height = Math.round((y1 - y0) * k); c.getContext('2d').drawImage(photo, x0, y0, x1 - x0, y1 - y0, 0, 0, c.width, c.height);
+  const px = xs.map((x, i) => [(x - x0) * k, (ys[i] - y0) * k]); return { photo: await blob(c, 'image/jpeg', 0.94), pts: px.map(([x, y]) => [x / c.width, y / c.height]), shape: fitFace(me.pkg, me.av.config, px), skin: t.skin, slope: t.slope, sharp: t.sharp, lens: !!t.glasses };
+}
 // ------------------------------------------------------------------ mi modelo desde mis fotos
+/** Piel, pelo, barba, lentes y cara. Si el detector nuevo no carga, al menos ubica la cara. */
+const seeMe = async (c, onStep) => { try { const t = await (await import('./traits.js')).traits(c, onStep); if (t) return t; } catch (e) { console.warn('rasgos', e.message); } return seeFace(c); };
 const seeFace = async (c) => { try { return await (await import('./scan.js')).findFace(c); } catch (e) { console.warn('cara', e.message); return null; } };
+const small = (c, m = 360) => { const k = Math.min(1, m / Math.max(c.width, c.height)), o = document.createElement('canvas'); o.width = Math.max(1, Math.round(c.width * k)); o.height = Math.max(1, Math.round(c.height * k)); o.getContext('2d').drawImage(c, 0, 0, o.width, o.height); return o; };
 function photoMe(keep) {
   const f = keep ?? { sex: body.sex, height: body.height, weight: body.weight, age: body.age, pics: {} }, note = el('p', { id: 'p-note', className: 'soft', role: 'status' }), num = (k) => el('label', { htmlFor: 'p-' + k }, W[k], el('input', { id: 'p-' + k, type: 'number', inputMode: 'decimal', step: 'any', value: f[k] || '', oninput: (e) => { f[k] = parseFloat(e.target.value) || 0; } }));
-  const slot = (k, art) => { const img = el('div', { className: 'shotbox' }), put = () => img.replaceChildren(f.pics[k] ? el('img', { src: f.pics[k].toDataURL('image/jpeg', 0.7), alt: '' }) : icon(art)), file = el('input', { id: 'p-' + k, type: 'file', accept: 'image/*', hidden: true, onchange: async () => { if (!file.files[0]) return; try { f.pics[k] = await readPhoto(file.files[0], 1800); put(); b.textContent = W.change; note.textContent = ''; } catch { toast('badPhoto'); } } }), b = el('button', { type: 'button', className: 'second', onclick: () => file.click() }, f.pics[k] ? W.change : W.choose); put(); return el('div', { className: 'slot' }, img, el('b', {}, W['pic_' + k]), el('small', {}, W['tip_' + k]), b, file); };
+  const slot = (k, art) => { const img = el('div', { className: 'shotbox' }), put = () => img.replaceChildren(f.pics[k] ? small(f.pics[k]) : icon(art)), file = el('input', { id: 'p-' + k, type: 'file', accept: 'image/*', hidden: true, onchange: async () => { if (!file.files[0]) return; try { f.pics[k] = await readPhoto(file.files[0], k === 'side' ? 1600 : 3000); put(); b.textContent = W.change; note.textContent = ''; } catch { toast('badPhoto'); } } }), b = el('button', { type: 'button', className: 'second', onclick: () => file.click() }, f.pics[k] ? W.change : W.choose); put(); return el('div', { className: 'slot' }, img, el('b', {}, W['pic_' + k]), el('small', {}, W['tip_' + k]), b, file); };
   const sexes = el('div', { className: 'seg' }), re = () => sexes.replaceChildren(...['m', 'f'].map((o) => el('button', { type: 'button', className: 'chip', 'aria-pressed': f.sex === o, onclick: () => { f.sex = o; re(); } }, o === 'm' ? W.male : W.female))); re();
   const run = el('button', { type: 'button', className: 'main', onclick: async () => {
     if (!(f.height >= 120 && f.height <= 220 && f.weight >= 30 && f.weight <= 200 && f.age >= 18 && f.age <= 90)) { note.textContent = W.badNumbers; return; } if (!f.pics.front) { note.textContent = W.needFront; return; }
@@ -353,22 +376,45 @@ function photoMe(keep) {
     try {
       const { measure } = await import('./scan.js'), base = { ...body, sex: f.sex, height: f.height, weight: f.weight, age: f.age, chest: 0, waist: 0, hips: 0, mix: 'mixed' }, m = await measure({ front: f.pics.front, side: f.pics.side, weight: f.weight, gaugeOf: (w) => me.solve({ ...base, weight: w }).result }, step);
       if (!alive()) return; if (m.error) { note.textContent = (m.side ? W.pic_side + ': ' : '') + W['err_' + m.error]; run.disabled = false; return; }
-      step('face'); const own = f.pics.face ? await seeFace(f.pics.face) : null, found = own ?? await seeFace(f.pics.front); if (alive()) measured(f, m, found ?? (f.pics.face ? { photo: f.pics.face } : null));
+      const close = f.pics.face ? await seeMe(f.pics.face, step) : null, whole = close?.tone && close.hair ? null : await seeMe(f.pics.front, step), t = close ?? whole; if (!alive()) return;
+      step('cut'); let ps = []; try { ps = (await (await import('./split.js')).split(f.pics.front, step))?.pieces ?? []; } catch (e) { console.warn('ropa', e.message); }
+      if (alive()) measured(f, m, t ?? (f.pics.face ? { photo: f.pics.face } : null), ps, (await import('./split.js')).describe);
     } catch (e) { console.error(e); note.textContent = W.failScan; run.disabled = false; }
   } }, W.photoMeRun);
   sheet(el('h2', {}, W.photoMe), el('p', { className: 'soft' }, W.photoMePrivate), el('div', { className: 'slots' }, slot('front', 'M12 3a2 2 0 1 0 0 4 2 2 0 0 0 0-4M8 21l1-7-2-1V9h10v4l-2 1 1 7M12 15v6'), slot('side', 'M12 3a2 2 0 1 0 0 4 2 2 0 0 0 0-4M10 9h4v5l-1 7h-2l-1-7z'), slot('face', 'M12 3c-4 0-6 3-6 7 0 5 3 11 6 11s6-6 6-11c0-4-2-7-6-7M9.500 11h.01M14.500 11h.01M10 16h4')), el('div', { className: 'two', style: 'margin:14px 0' }, num('height'), num('weight'), num('age')), sexes, note, el('div', { className: 'acts', style: 'margin-top:12px' }, run));
 }
-function measured(f, m, found) {
-  const v = { chest: m.chest, waist: m.waist, hips: m.hips }, num = (k) => el('label', { htmlFor: 'q-' + k }, W[k], el('input', { id: 'q-' + k, type: 'number', inputMode: 'decimal', step: 'any', value: v[k], oninput: (e) => { v[k] = parseFloat(e.target.value) || 0; } }));
-  const use = el('button', { type: 'button', className: 'main', onclick: async () => {
-    use.disabled = true; use.textContent = W.applying; await new Promise((r) => setTimeout(r, 40)); let skin = body.skin;
-    if (m.skin) { const { lab } = await import('./split.js'), q = lab(...m.skin.map(Math.round)); let d = 1e9; SKINS.forEach((_, i) => { const p = lab(...[16, 8, 0].map((b) => (parseInt(skinHex(i).slice(1), 16) >> b) & 255)), e = Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]); if (e < d) { d = e; skin = i; } }); }
-    body = { ...body, sex: f.sex, height: f.height, weight: f.weight, age: f.age, ...v, skin }; await store.set('body', body).catch(() => toast('saveFail')); await reshape();
-    if (found) { up = () => { shut(); drawAll(); }; faceEditor(found.photo, found.pts); } else { shut(); yawTo = 0; go('mirror'); drawAll(); toast('saved'); }
-  } }, found ? W.nextFace : W.useModel);
-  up = () => photoMe(f); sheet(el('h2', {}, W.measured), el('p', { className: 'soft' }, m.side ? W.measuredTip : W.measuredTip1), el('div', { className: 'two' }, num('chest'), num('waist'), num('hips')), !found && el('p', { className: 'soft', style: 'margin-top:12px' }, W.noFace), el('div', { className: 'acts', style: 'margin-top:14px' }, use));
+/** Lista para elegir un rasgo. */
+const choose = (id, label, opts, value, set) => { const q = el('select', { id, onchange: () => set(q.value) }, opts.map(([v, t]) => el('option', { value: v }, t))); q.value = value; return el('label', { htmlFor: id }, label, q); };
+const beardOpts = () => BEARDS.map((_, i) => [i, W['beard' + i]]), fuzzOpts = () => FUZZ.map((_, i) => [i, W['fuzz' + i]]), glOpts = () => [['', W.glasses0], ...GL.map((g) => [g, W['gl_' + g]])], hairOpts = () => [['', W.bald], ...HAIR.map((h, i) => [h, say('hairN', { n: i + 1 })])];
+/** Controles de barba, lentes y vello sobre `v` (campos de body). */
+function lookFields(p, v) {
+  const col = el('input', { id: p + 'glc', type: 'color', value: v.glasses?.color ?? '#17161a', oninput: () => { v.glasses = { ...v.glasses, color: col.value }; } }), colL = el('label', { htmlFor: p + 'glc', hidden: !v.glasses }, W.glColor, col);
+  return [choose(p + 'beard', W.beard, beardOpts(), beardN(v.beard), (n) => { v.beard = BEARDS[n]; }), choose(p + 'gl', W.glasses, glOpts(), v.glasses?.frame ?? '', (g) => { v.glasses = g ? { color: col.value, thin: 0, ...v.glasses, frame: g } : null; colL.hidden = !g; }), colL, choose(p + 'fuzz', W.fuzz, fuzzOpts(), fuzzN(v.fuzz), (n) => { v.fuzz = FUZZ[n]; })];
 }
-function faceEditor(photo, found) {
+function measured(f, m, found, ps, describe) {
+  const v = { chest: m.chest, waist: m.waist, hips: m.hips }, num = (k) => el('label', { htmlFor: 'q-' + k }, W[k], el('input', { id: 'q-' + k, type: 'number', inputMode: 'decimal', step: 'any', value: v[k], oninput: (e) => { v[k] = parseFloat(e.target.value) || 0; } })), tr = found?.tone, tone = tr ?? m.skin;
+  // la camisa suelta agranda la silueta: el peso ayuda a acercarse al cuerpo de verdad
+  if (m.base && ps.some((p) => ['camisa', 'chaqueta'].includes(p.kind) && p.shape !== 'tank')) for (const k of ['chest', 'waist']) if (v[k] > m.base[k]) v[k] = Math.round(m.base[k] + (v[k] - m.base[k]) * 0.45);
+  const l = { tone: tone ? hexOf(tone) : body.tone, hair: tr ? found.hair : body.hair, hairColor: tr ? found.hairColor : body.hairColor, beard: tr ? found.beard : body.beard ?? null, glasses: tr ? found.glasses && { frame: found.glasses.frame, color: found.glasses.color, thin: found.glasses.thin } : body.glasses ?? null, fuzz: tr ? (f.sex === 'm' && found.beard?.kind === 1 ? 0.45 : 0) : body.fuzz ?? 0 };
+  const toneIn = el('input', { id: 'q-tone', type: 'color', value: l.tone ?? '#dfbfa4', oninput: () => { l.tone = toneIn.value; } }), hc = el('input', { id: 'q-hc', type: 'color', value: l.hairColor, oninput: () => { l.hairColor = hc.value; } });
+  const rows = ps.map((p, n) => { const name = el('input', { id: 'q-n' + n, value: describe(p.shape, p.color, lang, p.pattern, p.noun), maxLength: 80, 'aria-label': W.name }), use = el('input', { id: 'q-u' + n, type: 'checkbox', checked: true, 'aria-label': W.keepIt }); return { p, name, use, row: el('div', { className: 'piece' }, el('label', { className: 'pic', htmlFor: 'q-u' + n }, p.pic, use), el('div', {}, name)) }; });
+  const use = el('button', { type: 'button', className: 'main', onclick: async () => {
+    use.disabled = true; use.textContent = W.making; await new Promise((r) => setTimeout(r, 40));
+    try {
+      const auto = found?.pts && tr; body = { ...body, sex: f.sex, height: f.height, weight: f.weight, age: f.age, ...v, ...l }; if (auto) face = null; await reshape();
+      if (auto) { face = await makeFace(found.photo, found.pts, found); if (!l.glasses) face.lens = !!found.glasses; await store.set('face', face).catch(() => toast('saveFail')); }
+      await store.set('body', body).catch(() => toast('saveFail')); const made = [];
+      try { for (const q of rows.filter((r) => r.use.checked)) { const name = q.name.value.trim() || describe(q.p.shape, q.p.color, lang), old = list.find((i) => i.split && i.origin === 'own' && i.shape === q.p.shape && nameOf(i) === name), d = await keepPiece(q.p, name, 'own', old); if (old) list = list.map((i) => (i.id === d.id ? d : i)); else list.push(d); made.push(d); } } catch { toast('saveFail'); }
+      wearMade(made); if (made[0]) cat = made[0].cat; delete worn.gorra; await reshape(); save();
+      if (found && !auto) { up = () => { shut(); drawAll(); }; faceEditor(found.photo, found.pts); } else { shut(); yawTo = 0; zoomTo = 0; go('mirror'); drawAll(); toast('ready'); }
+    } catch (e) { console.error(e); toast('failScan'); shut(); drawAll(); }
+  } }, W.useModel);
+  up = () => photoMe(f); sheet(el('h2', {}, W.sawYou), el('p', { className: 'soft' }, W.sawTip), !found && el('p', { className: 'soft' }, W.noFace), tr && found.sharp < 0.35 && el('p', { className: 'soft' }, W.weakFace),
+    el('div', { className: 'two' }, el('label', { htmlFor: 'q-tone' }, W.tone, toneIn), choose('q-hair', W.hair, hairOpts(), l.hair ?? '', (h) => { l.hair = h || null; }), el('label', { htmlFor: 'q-hc' }, W.haircolor, hc), ...lookFields('q-', l)),
+    el('h3', {}, W.sawClothes), rows.length ? el('div', { className: 'pieces' }, rows.map((q) => q.row)) : el('p', { className: 'soft' }, W.sawNone),
+    el('h3', {}, W.measured), el('p', { className: 'soft' }, m.side ? W.measuredTip : W.measuredTip1), el('div', { className: 'two' }, num('chest'), num('waist'), num('hips')), el('div', { className: 'acts', style: 'margin-top:14px' }, use));
+}
+function faceEditor(photo, found, t) {
   const pts = found ? found.map((p) => [...p]) : POINTS.map((p) => [...p.at]), box = el('div', { id: 'facebox' }, photo), lab = el('p', { className: 'tip', role: 'status', style: 'min-height:1.5em' });
   // empieza con una cara centrada, según la forma de la foto
   const a = photo.width / photo.height; if (!found) pts.forEach((p) => { if (a > 0.8) p[0] = 0.5 + (p[0] - 0.5) * 0.8 / a; });
@@ -378,9 +424,8 @@ function faceEditor(photo, found) {
     b.addEventListener('focus', () => { lab.textContent = W[p.id]; }); b.addEventListener('keydown', (e) => { const s = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (s) { e.preventDefault(); mv(pts[i][0] + s[0] * 0.005, pts[i][1] + s[1] * 0.005); } }); box.append(b); });
   const useB = el('button', { type: 'button', className: 'main', onclick: async () => {
     useB.disabled = true; useB.textContent = W.faceBusy; await new Promise((r) => setTimeout(r, 40));
-    try { // guarda solo el recorte de la cara
-      const xs = pts.map((p) => p[0] * photo.width), ys = pts.map((p) => p[1] * photo.height), w = Math.max(...xs) - Math.min(...xs), h = Math.max(...ys) - Math.min(...ys), x0 = Math.max(0, Math.min(...xs) - w * 0.25), y0 = Math.max(0, Math.min(...ys) - h * 0.8), x1 = Math.min(photo.width, Math.max(...xs) + w * 0.25), y1 = Math.min(photo.height, Math.max(...ys) + h * 0.2), c = document.createElement('canvas'), k = Math.min(1, 1024 / Math.max(x1 - x0, y1 - y0)); c.width = Math.round((x1 - x0) * k); c.height = Math.round((y1 - y0) * k); c.getContext('2d').drawImage(photo, x0, y0, x1 - x0, y1 - y0, 0, 0, c.width, c.height);
-      const px = xs.map((x, i) => [(x - x0) * k, (ys[i] - y0) * k]); face = { photo: await blob(c, 'image/jpeg', 0.94), pts: px.map(([x, y]) => [x / c.width, y / c.height]), shape: fitFace(me.pkg, me.av.config, px) };
+    try {
+      face = await makeFace(photo, pts, t); if (t?.tone) { body = { ...body, tone: hexOf(t.tone), beard: t.beard, glasses: t.glasses && { frame: t.glasses.frame, color: t.glasses.color, thin: t.glasses.thin } }; await store.set('body', body).catch(() => {}); }
       await store.set('face', face).catch(() => toast('saveFail')); await reshape(); cat = 'gorra'; delete worn.gorra; await dress(); shut(); zoomTo = 1; yawTo = 0; go('mirror'); drawAll(); toast('saved');
     } catch (e) { console.error(e); toast('badPhoto'); shut(); }
   } }, W.faceUse);

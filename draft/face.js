@@ -42,44 +42,74 @@ function spline(src, dst) {
   return (x, y) => [0, 1].map((q) => { const w = (i) => M[i][N + q] / M[i][i]; let s = w(n) + w(n + 1) * x + w(n + 2) * y; for (let i = 0; i < n; i++) s += w(i) * U((x - src[i][0]) ** 2 + (y - src[i][1]) ** 2); return s; });
 }
 
-/** Pinta la foto sobre la piel y devuelve un lienzo 2048 con la textura final. */
-export async function bakeFace(renderer, me, photo, pts, size = 2048) {
-  const { pkg, map, lm, P } = me, base = me.av.pkg.getTexture ? await pkg.getTexture(`skins/${me.base.skin}`, '2k', 2048) : null;
-  const src = xy(P), f = spline(src, pts), eyeY = (src[0][1] + src[1][1]) / 2, chinY = src[5][1], H = eyeY - chinY, W = (src[7][0] - src[6][0]) / 2;
-  const E = Math.abs(P[POINTS[0].v[0] * 3] - P[POINTS[0].v[1] * 3]) / 2, mh = map.mh, n = mh.length, uv = me.av.body.geometry.attributes.uv.array, pos = new Float32Array(n * 3), ph = new Float32Array(n * 2), al = new Float32Array(n);
-  const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+/** Medidas de la cara en el modelo, para ubicar barba, lentes y la foto. */
+export function facePlan(me) {
+  const { P } = me, s = xy(P), at = (v, k) => P[v * 3 + k], ey = (s[0][1] + s[1][1]) / 2, cy = s[5][1], H = ey - cy, W = (s[7][0] - s[6][0]) / 2;
+  return { src: s, ey, cy, H, W, my: (s[3][1] + s[4][1]) / 2, mw: (s[4][0] - s[3][0]) / 2, ny: s[2][1], mz: at(3730, 2), nz: at(297, 2), zc: me.lm.head.z, E: Math.abs(at(1119, 0) - at(81, 0)) / 2 };
+}
+/** Dónde crece la barba (0..1) en un punto del modelo. `kind`: 1 completa, 2 candado, 3 bigote. Se usa en la piel y en el pelo 3D. */
+export const BEARD = `
+uniform vec4 bA,bB; uniform vec2 bC; // (ojos y, mentón y, alto, media cara) (boca y, media boca, nariz y, centro z) (tipo, fuerza)
+float beardAt(vec3 q){ float H=bA.z,x=abs(q.x),a=atan(x,q.z-bB.w),y=q.y; float wob=.012*sin(q.x*900.)+.012*sin(q.y*700.+q.x*400.);
+ float cheek=mix(bB.x+H*.02,bA.x-H*.16,smoothstep(.42,1.35,a+wob)); float m=(1.-smoothstep(cheek-H*.10,cheek+H*.05,y+wob*H))*(1.-smoothstep(1.42,1.62,a));
+ float jaw=H*.42*smoothstep(.45,1.3,a); m*=smoothstep(bA.y-H*.30+jaw,bA.y-H*.08+jaw,y+wob*H)*(1.-smoothstep(bA.w*.985,bA.w*1.03,x)*smoothstep(bB.x-H*.1,bB.x+H*.05,y));
+ float tache=(1.-smoothstep(bB.y*1.05,bB.y*1.4,x))*smoothstep(bB.x-H*.03,bB.x+H*.03,y)*(1.-smoothstep(bB.z-H*.17,bB.z-H*.07,y))*mix(.75,1.,smoothstep(.0,.006,x));
+ if(bC.x>2.5)m=0.; else if(bC.x>1.5)m*=1.-smoothstep(bB.y*.95,bB.y*1.35,x);
+ m=max(m,tache); vec2 l=vec2(x/(bB.y*1.02),(y-bB.x)/(H*(y>bB.x?.085:.125))); m*=smoothstep(.85,1.15,length(l)); return clamp(m,0.,1.); }`;
+export const beardUniforms = (me, kind, power) => { const f = facePlan(me); return { bA: { value: new T.Vector4(f.ey, f.cy, f.H, f.W) }, bB: { value: new T.Vector4(f.my, f.mw, f.ny, f.zc) }, bC: { value: new T.Vector2(kind, power) } }; };
+let strands = null;
+/** Trazos finos de vello, repetibles. */
+function strandTex() {
+  if (strands) return strands; const c = document.createElement('canvas'), n = 512; c.width = c.height = n; const x = c.getContext('2d'); x.fillStyle = '#000'; x.fillRect(0, 0, n, n); let s = 7; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  x.lineCap = 'round'; for (let i = 0; i < 1500; i++) { const a = r() * n, b = r() * n, t = Math.PI / 2 + (r() - 0.5) * 1.3, l = 14 + r() * 26, dx = Math.cos(t) * l, dy = Math.sin(t) * l, w = (r() - 0.5) * 9; x.strokeStyle = `rgba(255,255,255,${0.35 + r() * 0.6})`; x.lineWidth = 0.8 + r() * 0.9; for (const ox of [-n, 0, n]) for (const oy of [-n, 0, n]) { if (a + ox < -50 || a + ox > n + 50 || b + oy < -50 || b + oy > n + 50) continue; x.beginPath(); x.moveTo(a + ox, b + oy); x.quadraticCurveTo(a + ox + dx / 2 + w, b + oy + dy / 2, a + ox + dx, b + oy + dy); x.stroke(); } }
+  strands = new T.CanvasTexture(c); strands.wrapS = strands.wrapT = T.RepeatWrapping; strands.anisotropy = 4; return strands;
+}
+const lin = (c) => ((c /= 255) <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4), sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const Y3 = (c) => c[0] * 0.2126 + c[1] * 0.7152 + c[2] * 0.0722;
+
+/**
+ * Textura final de la piel: tono de la persona, vello, sombra de barba y, si hay, su cara.
+ * o: { photo, pts, skin (RGB de la piel en la foto), tone (RGB final), beard, power, hair (hex), body (vello 0..1), lens (usa lentes), sharp (0..1) }
+ */
+export async function bakeSkin(renderer, me, o, size = 2048) {
+  const { pkg, map, lm, P } = me, base = await pkg.getTexture(`skins/${me.base.skin}`, '2k', 2048), pl = facePlan(me), { src, ey, H, W, E } = pl, f = o.photo ? spline(src, o.pts) : null;
+  const mh = map.mh, n = mh.length, uv = me.av.body.geometry.attributes.uv.array, pos = new Float32Array(n * 3), ph = new Float32Array(n * 2), al = new Float32Array(n * 2), rest = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) {
-    const v = mh[i] * 3, x = P[v], y = P[v + 1];
-    pos[i * 3] = uv[i * 2] * 2 - 1; pos[i * 3 + 1] = uv[i * 2 + 1] * 2 - 1;
-    const near = map.kind[mh[i]] === 'head' && P[v + 2] > lm.head.z - 0.01;
-    const q = near ? f(x, y) : [0, 0]; ph[i * 2] = q[0]; ph[i * 2 + 1] = 1 - q[1];
-    const r = Math.hypot(x / (W * 0.96), (y - (eyeY - H * 0.22)) / (H * 0.98));
-    // los párpados del modelo se conservan para que la mirada quede limpia
-    const eye = Math.min(...[0, 1].map((k) => Math.hypot((x - src[k][0]) / E, (y - src[k][1]) / (E * 0.62))));
-    al[i] = near ? sm(0.12, 0.5, lm.nor[v + 2]) * (1 - sm(0.74, 1.0, r)) * sm(1.0, 1.75, eye) : 0;
+    const m = mh[i], v = m * 3, x = P[v], y = P[v + 1], z = P[v + 2], kind = map.kind[m];
+    pos[i * 3] = uv[i * 2] * 2 - 1; pos[i * 3 + 1] = uv[i * 2 + 1] * 2 - 1; rest[i * 3] = x; rest[i * 3 + 1] = y; rest[i * 3 + 2] = z;
+    const near = f && kind === 'head' && z > lm.head.z - 0.01, q = near ? f(x, y) : [0, 0]; ph[i * 2] = q[0]; ph[i * 2 + 1] = 1 - q[1];
+    if (near) { // los párpados del modelo se conservan para que la mirada quede limpia; con lentes, también cejas y ojeras
+      const r = Math.hypot(x / (W * 0.96), (y - (ey - H * 0.22)) / (H * 0.98)), eye = Math.min(...[0, 1].map((k) => Math.hypot((x - src[k][0]) / E, (y - src[k][1]) / (E * 0.62))));
+      const band = o.lens ? Math.max(1 - sm(0.36, 0.56, (ey - y) / H * (y < ey ? 1 : 0)) * 1, 0) * (y < ey ? 1 : 1 - sm(0.36, 0.56, (y - ey) / H)) : 0;
+      al[i * 2] = sm(0.12, 0.5, lm.nor[v + 2]) * (1 - sm(0.74, 1.0, r)) * sm(1.0, 1.75, eye) * (1 - band);
+    }
+    // vello: antebrazos, piernas y pecho
+    const a = lm.along[m]; al[i * 2 + 1] = kind === 'arm' ? sm(0.42, 0.62, a) * (1 - sm(0.94, 1.02, a)) * (0.35 + 0.65 * sm(-0.7, 0.4, -lm.nor[v + 2] + lm.nor[v + 1])) : kind === 'leg' ? 0.95 * (1 - sm(lm.crotch - 0.1, lm.crotch, y)) * sm(lm.ankle, lm.ankle + 0.06, y) * (0.5 + 0.5 * sm(lm.knee + 0.1, lm.knee - 0.02, y)) : kind === 'torso' && z > 0 ? 0.8 * Math.exp(-((x / 0.075) ** 2) - (((y - lm.chest - 0.03) / 0.06) ** 2)) + 0.5 * Math.exp(-((x / 0.014) ** 2)) * (1 - sm(lm.waist + 0.02, lm.waist + 0.1, y)) : 0;
   }
-  const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(pos, 3)); g.setAttribute('ph', new T.BufferAttribute(ph, 2)); g.setAttribute('al', new T.BufferAttribute(al, 1)); g.setAttribute('buv', new T.BufferAttribute(uv, 2));
+  const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(pos, 3)); g.setAttribute('ph', new T.BufferAttribute(ph, 2)); g.setAttribute('al', new T.BufferAttribute(al, 2)); g.setAttribute('buv', new T.BufferAttribute(uv, 2)); g.setAttribute('rest', new T.BufferAttribute(rest, 3));
   g.setIndex(new T.BufferAttribute(me.av.fullIndex, 1));
-  const tex = new T.CanvasTexture(photo); tex.colorSpace = T.SRGBColorSpace;
-  // tono medio de mejillas en la foto y en la piel del modelo
-  const ctx = photo.getContext('2d', { willReadFrequently: true }), cheek = [[0, 3], [1, 4]].map(([e, m]) => [(src[e][0] * 0.62 + src[m][0] * 0.62), (src[e][1] * 0.42 + src[m][1] * 0.58)]);
-  const lin = (c) => ((c /= 255) <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4), avg = (data) => { const s = [0, 0, 0]; for (let i = 0; i < data.length; i += 4) for (let k = 0; k < 3; k++) s[k] += lin(data[i + k]); return s.map((v) => v / (data.length / 4)); };
-  const grab = (c, w, h, x, y, r) => avg(c.getImageData(Math.max(0, Math.min(w - r, x * w - r / 2)), Math.max(0, Math.min(h - r, y * h - r / 2)), r, r).data);
-  const mean = (a) => [0, 1, 2].map((k) => (a[0][k] + a[1][k]) / 2), rr = Math.max(4, Math.round(photo.width * 0.04));
-  const skinP = mean(cheek.map(([x, y]) => { const q = f(x, y); return grab(ctx, photo.width, photo.height, q[0], q[1], rr); }));
+  // brillo medio de las mejillas en la piel del modelo
   const bc = document.createElement('canvas'); bc.width = bc.height = 512; const bx = bc.getContext('2d', { willReadFrequently: true }); bx.drawImage(base.image, 0, 0, 512, 512);
-  const skinB = mean(cheek.map(([x, y]) => { let b = 0, d = 9; for (let i = 0; i < n; i++) if (al[i] > 0.3) { const e = Math.hypot(P[mh[i] * 3] - x, P[mh[i] * 3 + 1] - y); if (e < d) { d = e; b = i; } } return grab(bx, 512, 512, uv[b * 2], uv[b * 2 + 1], 8); }));
-  const ratio = skinP.map((v, k) => Math.min(1.7, Math.max(0.12, v / skinB[k])));
+  const cheek = [[0, 3], [1, 4]].map(([e, m]) => [(src[e][0] + src[m][0]) * 0.62, src[e][1] * 0.5 + src[m][1] * 0.5]), S = [0, 0, 0]; let cn = 0;
+  for (const [x, y] of cheek) { let b = 0, d = 9; for (let i = 0; i < n; i++) if (map.kind[mh[i]] === 'head' && lm.nor[mh[i] * 3 + 2] > 0.2) { const e = Math.hypot(P[mh[i] * 3] - x, P[mh[i] * 3 + 1] - y); if (e < d) { d = e; b = i; } } const px = bx.getImageData(Math.round(uv[b * 2] * 512) - 5, Math.round(uv[b * 2 + 1] * 512) - 5, 10, 10).data; for (let i = 0; i < px.length; i += 4) { for (let k = 0; k < 3; k++) S[k] += lin(px[i + k]); cn++; } }
+  const skinB = S.map((v) => v / cn), shade = 0.82 - 0.16 * sm(0.22, 0.6, Y3(o.tone.map(lin))), tone = o.tone.map((v, k) => lin(v) * shade * [1, 0.98, 1.06][k]), skinP = (o.skin ?? o.tone).map(lin), gain = tone.map((v, k) => v / Math.max(0.004, skinP[k]));
+  const tex = o.photo ? new T.CanvasTexture(o.photo) : base; if (o.photo) tex.colorSpace = T.SRGBColorSpace; const hair = new T.Color(o.hair ?? '#17130f');
   const m = new T.ShaderMaterial({
-    side: T.DoubleSide, depthTest: false, uniforms: { a: { value: base }, b: { value: tex }, k: { value: new T.Vector3(...ratio) }, m: { value: new T.Vector3(...skinP) }, g: { value: 1 + 0.3 * sm(0.12, 0.5, skinP[0] * 0.21 + skinP[1] * 0.72 + skinP[2] * 0.07) }, n: { value: skinB[0] * 0.21 + skinB[1] * 0.72 + skinB[2] * 0.07 } },
-    vertexShader: 'attribute vec2 ph,buv; attribute float al; varying vec2 p,u; varying float w; void main(){p=ph;u=buv;w=al;gl_Position=vec4(position.xy,0.,1.);}',
-    fragmentShader: 'uniform sampler2D a,b; uniform vec3 k,m; uniform float n,g; varying vec2 p,u; varying float w; void main(){vec3 t=texture2D(a,u).rgb; vec3 c=min(mix(m*clamp(dot(t,vec3(.21,.72,.07))/n,0.,1.5),t*k,.2),1.); /* el detalle de la piel del modelo con el color de la persona */ vec3 f=texture2D(b,p).rgb; vec3 o=mix(c,f,smoothstep(0.,1.,w)); o=pow(max(o,1e-5),vec3(g)); /* la foto ya trae su luz: se compensa la de la escena */ gl_FragColor=vec4(mix(o*12.92,1.055*pow(max(o,1e-5),vec3(1./2.4))-.055,step(.0031308,o)),1.);}',
+    side: T.DoubleSide, depthTest: false, uniforms: { a: { value: base }, b: { value: tex }, s: { value: strandTex() }, tone: { value: new T.Vector3(...tone) }, k: { value: new T.Vector3(...tone.map((v, i) => v / skinB[i])) }, gain: { value: new T.Vector3(...gain) }, n: { value: Y3(skinB) }, hair: { value: new T.Vector3(hair.r, hair.g, hair.b) }, body: { value: o.body ?? 0 }, slope: { value: (o.slope ?? 0) / W }, has: { value: o.photo ? 1 : 0 }, sharp: { value: o.sharp ?? 1 }, ...beardUniforms(me, o.beard || 0, o.power || 0) },
+    vertexShader: 'attribute vec2 ph,buv,al; attribute vec3 rest; varying vec2 p,u,w; varying vec3 q; void main(){p=ph;u=buv;w=al;q=rest;gl_Position=vec4(position.xy,0.,1.);}',
+    fragmentShader: `uniform sampler2D a,b,s; uniform vec3 tone,k,gain,hair; uniform float n,body,slope,has,sharp; varying vec2 p,u,w; varying vec3 q; ${BEARD}
+void main(){ vec3 t=texture2D(a,u).rgb; float d=dot(t,vec3(.2126,.7152,.0722))/n; // el detalle de la piel del modelo con el color de la persona
+ vec3 c=mix(tone*clamp(d,0.,1.6),t*k,.45);
+ float m=bC.x>.5?beardAt(q)*step(bA.y-bA.z*.4,q.y)*step(bB.w-.02,q.z):0.;
+ if(has>.5){ vec3 f=texture2D(b,p).rgb*gain*exp(-slope*q.x); float al=smoothstep(0.,1.,w.x)*mix(1.,.45,m); c=mix(c,f,al*mix(.55,1.,sharp)); }
+ float st=texture2D(s,u*26.).r; c=mix(c,mix(c*.55,hair,.55),clamp(w.y*body*st*.95,0.,.85)); c*=1.-.07*w.y*body;
+ float bs=texture2D(s,vec2(atan(q.x,q.z-bB.w)*2.6,q.y*30.)).r; c=mix(c,mix(c*.3,hair,.6),m*bC.y*clamp(.42+bs*.6,0.,1.));
+ vec3 o=clamp(c,1e-5,1.); gl_FragColor=vec4(mix(o*12.92,1.055*pow(o,vec3(1./2.4))-.055,step(.0031308,o)),1.); }`,
   });
   const rt = new T.WebGLRenderTarget(size, size, { colorSpace: T.NoColorSpace }), sc = new T.Scene(), mesh = new T.Mesh(g, m); mesh.frustumCulled = false; sc.add(mesh);
-  const old = renderer.getRenderTarget(), cc = renderer.getClearColor(new T.Color()).clone(), ca = renderer.getClearAlpha(); renderer.setRenderTarget(rt); renderer.setClearColor(new T.Color(...skinP), 1); renderer.clear(); renderer.render(sc, new T.Camera());
+  const old = renderer.getRenderTarget(), cc = renderer.getClearColor(new T.Color()).clone(), ca = renderer.getClearAlpha(); renderer.setRenderTarget(rt); renderer.setClearColor(new T.Color(...tone.map((v) => (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055))), 1); renderer.clear(); renderer.render(sc, new T.Camera());
   const px = new Uint8Array(size * size * 4); renderer.readRenderTargetPixels(rt, 0, 0, size, size, px); renderer.setRenderTarget(old); renderer.setClearColor(cc, ca);
-  const out = document.createElement('canvas'); out.width = out.height = size; const o = out.getContext('2d');
-  o.putImageData(new ImageData(new Uint8ClampedArray(px.buffer), size, size), 0, 0);
-  rt.dispose(); g.dispose(); m.dispose(); tex.dispose();
+  const out = document.createElement('canvas'); out.width = out.height = size; out.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(px.buffer), size, size), 0, 0);
+  rt.dispose(); g.dispose(); m.dispose(); if (o.photo) tex.dispose();
   return out;
 }
