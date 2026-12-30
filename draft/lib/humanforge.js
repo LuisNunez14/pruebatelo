@@ -916,6 +916,7 @@ function evaluateShape(pkg, c, out = new Float32Array(pkg.base.length)) {
     if (v > 0) s.pos.forEach((t) => add(t, v));
     else if (v < 0) s.neg.forEach((t) => add(t, -v));
   }
+  if (c.mold) pkg.mold?.(out, c.mold);
   return out;
 }
 function morphDeltas(pkg, name) {

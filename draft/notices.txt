@@ -79,3 +79,5 @@ Clothes finder: BodyPix model and code (@tensorflow-models/body-pix 2.2.1) and T
 MediaPipe Tasks Vision 0.10.21, Selfie Multiclass Segmentation, Face Landmarker
 Copyright The MediaPipe Authors. Apache License 2.0 (mp/LICENSE.txt).
 Los pesos de Selfie Multiclass se redondearon a media precisión para que pesen menos.
+
+Proporciones del cuerpo: estadísticas calculadas a partir de ANSUR II (2012), datos públicos del Ejército de EE. UU., 6,068 personas.

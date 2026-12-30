@@ -61,6 +61,7 @@ export class BodyMap {
       for (let i = lo - 1; i >= 0 && (ys[i] - y) ** 2 < best[2][0]; i--) see(i);
       near.push([v, best]);
     }
+    this.near3 = near;
     const at = new Uint32Array(body.length + 1), list = []; body.forEach((v, i) => { list.push(...this.nb[v]); at[i + 1] = list.length; }); const nb = Uint16Array.from(list);
     let out; for (const g of 'FM') {
       const m = pkg.morphs.get('macro/weightUp' + g); if (!m) continue;

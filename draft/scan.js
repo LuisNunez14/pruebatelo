@@ -10,7 +10,7 @@ async function figure(photo, onStep, side) {
   const c = cut(photo, X, Y, W, H, Math.max(8, Math.round(W * k)), Math.max(8, Math.round(H * k))), B = await look(n, c, 577), w = c.width, h = c.height, m = biggest(B.part, w, h); if (!m) return { error: 'noBody' };
   const pose = B.poses.slice().sort((x, y) => y.score - x.score)[0], kp = {}; pose?.keypoints.forEach((q) => { if (q.score > 0.3) kp[q.part] = q.position; });
   let feet = 0, head = 0; for (let i = 0; i < w * h; i++) if (m.keep[i]) { const q = B.part[i]; if (q >= 22) feet++; else if (q >= 0 && q < 2) head++; }
-  if (!head || !(feet > 8 || kp.leftAnkle || kp.rightAnkle)) return { error: 'cropped' };
+  if (!head || !(feet > 8 || kp.leftKnee || kp.rightKnee)) return { error: 'cropped' };
   // la silueta del detector sale un poco grande: el borde se ajusta al color de la foto
   const lb = new Uint8Array(w * h), L = new Float32Array(w * h * 3), rgb = c.getContext('2d').getImageData(0, 0, w, h).data;
   for (let i = 0; i < w * h; i++) { L.set(lab(rgb[i * 4], rgb[i * 4 + 1], rgb[i * 4 + 2]), i * 3); const q = B.part[i]; if (m.keep[i] && q >= 0) lb[i] = q < 2 ? 1 : q < 12 ? 2 : q < 14 ? 3 : q < 22 ? 4 : 5; }
@@ -21,23 +21,47 @@ async function figure(photo, onStep, side) {
     // de lado, el brazo tapa parte del torso: cuenta la silueta completa, sin dejar que la mano la agrande mucho
     if (l >= 0) row[y] = side ? Math.min(b - a + 1, (r - l + 1) * ((m.y1 - y) / (m.y1 - m.y0) > 0.6 ? 1.5 : 1.12)) : r - l + 1; }
   const tall = m.y1 - m.y0 + 1, at = (rel) => { const y = m.y1 - rel * tall, v = []; for (let d = -2; d <= 2; d++) { const q = row[Math.round(y + d)]; if (q > 0) v.push(q); } return v.length ? v.sort((s, t) => s - t)[v.length >> 1] / tall : 0; };
-  return { tall, at, kp, crop: c, lb, keep: m.keep, shoulders: kp.leftShoulder && kp.rightShoulder ? Math.abs(kp.leftShoulder.x - kp.rightShoulder.x) / tall : 0 };
+  // si la foto corta los pies, el borde de abajo no es el piso
+  const base = (Y + m.y1 / k) / photo.height, whole = feet > 8 && base < 0.992;
+  return { tall, at, kp, row, y0: m.y0, y1: m.y1, whole, crop: c, lb, keep: m.keep, shoulders: kp.leftShoulder && kp.rightShoulder ? Math.abs(kp.leftShoulder.x - kp.rightShoulder.x) / tall : 0 };
 }
-/** Ancho en una zona: la cintura es lo más angosto cerca de su altura; pecho y cadera, lo más ancho. */
-const zone = (f, rel, min) => { const v = []; for (let d = -0.022; d <= 0.0221; d += 0.004) { const x = f.at(rel + d); if (x) v.push(x); } v.sort((a, b) => a - b); const u = v.filter((x) => x > v[v.length - 1] * 0.7); return u.length ? u[Math.floor((u.length - 1) * (min ? 0.35 : 0.7))] : 0; };
+/** Cuántos píxeles son un centímetro y dónde está el piso, a partir de la cabeza y las articulaciones que se ven. `r`: alturas del modelo en cm. */
+function ruler(f, r) {
+  const mid = (n) => { const a = f.kp['left' + n], b = f.kp['right' + n]; return a && b ? (a.y + b.y) / 2 : (a ?? b)?.y; };
+  // [píxel, cm desde el piso, confianza]
+  const l = [[f.y0, r.stature + 1.5, 3], [mid('Shoulder'), r.acromion + LOOK.shoulder, 2], [mid('Hip'), r.hips0 + LOOK.hip, 1], [mid('Knee'), r.knee + LOOK.knee, 1], [mid('Ankle'), r.ankleY + LOOK.ankle, 1]].filter((p) => p[0] !== undefined); if (f.whole) l.push([f.y1, 0, 4]);
+  const W = l.reduce((s, p) => s + p[2], 0), py = l.reduce((s, p) => s + p[0] * p[2], 0) / W, cy = l.reduce((s, p) => s + p[1] * p[2], 0) / W, k = l.reduce((s, p) => s + p[2] * (p[0] - py) * (p[1] - cy), 0) / l.reduce((s, p) => s + p[2] * (p[1] - cy) ** 2, 0);
+  return { cm: -k, floor: py - k * cy, mid };
+}
+/** Diferencia entre lo que marca el detector y la articulación del modelo (cm), medida con cuerpos 3D conocidos. */
+const LOOK = { shoulder: 0.8, hip: 0, knee: -2.5, ankle: 4.5, wide: 1.11, ears: 0.97 };
+/** Ancho en cm a cierta altura: la cintura, algo menos que la mediana de su zona; pecho y cadera, algo más. */
+function wide(f, u, y, q) { const v = []; for (let d = -4; d <= 4; d += 0.7) { const x = f.row[Math.round(u.floor - (y + d) * u.cm)]; if (x > 0) v.push(x / u.cm); } v.sort((a, b) => a - b); const w = v.filter((x) => x > v[v.length - 1] * 0.7); return w.length ? w[Math.floor((w.length - 1) * q)] : 0; }
+/** Grosor del antebrazo, cerca del codo. */
+function forearm(f, u) {
+  const out = []; for (const s of ['left', 'right']) { const e = f.kp[s + 'Elbow'], h = f.kp[s + 'Wrist']; if (!e || !h) continue; const L = Math.hypot(h.x - e.x, h.y - e.y); if (L < 14 * u.cm) continue; const nx = -(h.y - e.y) / L, ny = (h.x - e.x) / L, w = f.crop.width, v = []; for (const t of [0.2, 0.28, 0.36]) { const x = e.x + (h.x - e.x) * t, y = e.y + (h.y - e.y) * t, on = (d) => { const i = Math.round(y + ny * d) * w + Math.round(x + nx * d); return f.keep[i] && f.lb[i] === 2; }; if (!on(0)) continue; let a = 0, b = 0; while (a < 60 && on(a + 0.5)) a += 0.5; while (b < 60 && on(-b - 0.5)) b += 0.5; v.push((a + b + 1) / u.cm); } if (v.length) out.push(v.sort((p, q) => p - q)[v.length >> 1]); }
+  return out.length ? Math.min(...out) : 0;
+}
 
 /**
- * Medidas a partir de una foto de frente y, si hay, una de lado. `gaugeOf(peso)` da la silueta del cuerpo 3D con esa altura y ese peso;
- * se compara con la foto, así no hace falta suponer la forma del cuerpo.
+ * Lo que se ve del cuerpo en una foto de frente y, si hay, una de lado. `body()` da el cuerpo 3D esperado para esa altura y peso;
+ * se compara con la foto a la misma escala. Devuelve { medida: [cm, cuánto puede fallar] }.
  */
-export async function measure({ front, side, height, weight, gaugeOf }, onStep) {
+export async function measure({ front, side, body }, onStep) {
   const F = await figure(front, onStep); if (F.error) return F; if (F.shoulders && F.shoulders < 0.12) return { error: 'notFront' };
   const S = side ? await figure(side, onStep, true) : null; if (S?.error) return { error: S.error, side: true };
   onStep?.('fit'); await new Promise((r) => setTimeout(r, 30));
-  // de lado, la mano tapa la cadera: esa medida sale solo de la foto de frente
-  const g = gaugeOf(weight), out = { side: !!S, skin: skinOf(F), base: { chest: Math.round(g.chest), waist: Math.round(g.waist) } };
-  for (const k of ['chest', 'waist', 'hips']) { const m = g.at[k], a = zone(F, m.y, k === 'waist'), b = S && k !== 'hips' ? zone(S, m.y, k === 'waist') : 0, r = a ? (b ? (a + b) / (m.w + m.d) : a / m.w) : 1; out[k] = Math.round(g[k] * Math.min(1.25, Math.max(0.8, r))); }
-  return out;
+  const s = body(), k = s.scale * 100, r = Object.fromEntries(Object.entries(s.sizes).map(([n, v]) => [n, v * k])), g = s.result, H = r.stature, u = ruler(F, r), v = S && ruler(S, r), seen = {};
+  for (const [n, q, sd] of [['chest', 0.8, 4], ['waist', 0.35, 4.5], ['hips', 0.5, 5]]) {
+    const m = g.at[n === 'waist' ? 'navel' : n], a = wide(F, u, m.y * H, q), b = v && n !== 'hips' ? wide(S, v, m.y * H, q) - (n === 'waist' ? 5 : 0) : 0; if (!a) continue; // de lado, la ropa cuelga por delante y por detrás
+    // de lado, la mano tapa la cadera: esa medida sale solo de la foto de frente
+    const now = n === 'waist' ? g.navel : g[n], t = b ? (a + b) / ((m.w + m.d) * H) : a / (m.w * H); seen[n] = [now * Math.min(1.35, Math.max(0.75, t)), b ? sd * 0.75 : sd]; if (b && n === 'waist') seen.belly = [b, 3];
+  }
+  const { leftShoulder: a, rightShoulder: b } = F.kp; if (a && b) seen.shoulders = [r.shoulders + (Math.abs(a.x - b.x) / u.cm * LOOK.wide - 2 * r.shoulderX), 3];
+  const { leftEar: c, rightEar: d } = F.kp; if (c && d) seen.headB = [Math.abs(c.x - d.x) / u.cm * LOOK.ears, 0.7];
+  const fa = forearm(F, u); if (fa) seen.forearm = [fa * Math.PI * 1.08 + 1.3, 3];
+  if (F.whole) { const y = (n) => { const q = u.mid(n); return q === undefined ? 0 : (u.floor - q) / u.cm; }, sh = y('Shoulder'), hp = y('Hip'), kn = y('Knee'); if (sh) seen.acromion = [sh - LOOK.shoulder + 4, 2.5]; if (hp) seen.inseam = [hp - LOOK.hip - 7.5, 3.5]; if (kn) seen.knee = [kn - LOOK.knee + 1.8, 2.5]; }
+  return { side: !!S, whole: F.whole, skin: skinOf(F), seen, expected: { waist: g.navel, chest: g.chest }, scale: { u, kp: F.kp } };
 }
 /** Tono de la piel entre los ojos y la nariz, en RGB. */
 function skinOf(f) {
