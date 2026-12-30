@@ -10,14 +10,14 @@
 <main id="app">
   <section id="stage" aria-label="3D">
     <canvas id="gl"></canvas>
-    <header><h1 id="brand">Pruébatelo</h1><button id="lang" class="ghost"></button></header>
+    <header><button id="back" class="goback" type="button"></button><h1 id="brand">Pruébatelo</h1><button id="lang" class="ghost"></button></header>
     <div id="views" role="group"></div>
     <p id="hint"></p>
     <div id="badge" aria-live="polite"></div>
     <button id="prev" class="arrow" type="button"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
     <button id="next" class="arrow" type="button"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
     <div id="outfit" hidden>
-      <div id="oTop"><button id="oBack" type="button" class="round"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19"/></svg></button><div id="oFrom" role="group"></div><button id="oTurn" type="button" class="round"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.6-5.9M20 3v5h-5"/></svg></button></div>
+      <div id="oTop"><button id="oBack" type="button" class="round"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><div id="oFrom" role="group"></div><button id="oTurn" type="button" class="round"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.6-5.9M20 3v5h-5"/></svg></button></div>
       <button id="oL" class="peek" type="button"></button><button id="oR" class="peek" type="button"></button>
       <div id="oBottom"><div id="oName" aria-live="polite"></div><div id="oCats" class="row" role="group"></div></div>
     </div>

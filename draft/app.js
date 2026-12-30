@@ -132,15 +132,14 @@ function gestures() {
   s.addEventListener('pointerup', up); s.addEventListener('pointercancel', up);
   s.addEventListener('wheel', (e) => { e.preventDefault(); zoomTo = Math.min(1, Math.max(0, zoomTo - e.deltaY * 0.002)); drawViews(); }, { passive: false });
   $('prev').onclick = () => step(-1); $('next').onclick = () => step(1);
-  $('oBack').onclick = () => go('mirror'); $('oTurn').onclick = () => { yawTo += Math.PI / 2; };
+  $('oBack').onclick = back; $('oTurn').onclick = () => { yawTo += Math.PI / 2; };
   addEventListener('resize', () => page === 'outfit' && setTimeout(placeOutfit, 60)); addEventListener('keydown', (e) => { if (page === 'outfit' && !$('sheet').open) { if (e.key === 'ArrowLeft') stepOutfit(-1); if (e.key === 'ArrowRight') stepOutfit(1); if (e.key === 'Escape') go('mirror'); return; } if (page !== 'mirror' || $('sheet').open || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return; if (e.key === 'ArrowLeft') step(-1); if (e.key === 'ArrowRight') step(1); });
 }
 
 // ------------------------------------------------------------------ espejo
-const VIEWS = [['front', 0], ['side', Math.PI / 2], ['back', Math.PI]];
-const near = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b))) < 0.3;
+const TURN = 'M20 12a8 8 0 1 1-2.6-5.9M20 3v5h-5';
 function drawViews() {
-  $('views').replaceChildren(...VIEWS.map(([k, a]) => el('button', { type: 'button', 'aria-pressed': near(yawTo, a), onclick: () => { const t = Math.PI * 2; yawTo = a + Math.round((yawTo - a) / t) * t; drawViews(); } }, W[k])), el('button', { type: 'button', 'aria-pressed': zoomTo > 0.5, onclick: () => { zoomTo = zoomTo > 0.5 ? 0 : 1; drawViews(); } }, zoomTo > 0.5 ? W.far : W.zoom));
+  $('views').replaceChildren(el('button', { type: 'button', onclick: () => { yawTo = (Math.round(yawTo / (Math.PI / 2)) + 1) * Math.PI / 2; } }, icon(TURN), W.turn), el('button', { type: 'button', 'aria-pressed': zoomTo > 0.5, onclick: () => { zoomTo = zoomTo > 0.5 ? 0 : 1; drawViews(); } }, icon(zoomTo > 0.5 ? 'M10 4a6 6 0 1 0 0 12 6 6 0 0 0 0-12M15 15l6 6M7 10h6' : 'M10 4a6 6 0 1 0 0 12 6 6 0 0 0 0-12M15 15l6 6M7 10h6M10 7v6'), zoomTo > 0.5 ? W.far : W.zoom));
 }
 const POSES = ['natural', 'caminar', 'bolsillos', 'cadera', 'cruzados', 'saludo', 'sentado'];
 const drawPoses = () => $('poses').replaceChildren(...POSES.map((p) => el('button', { type: 'button', 'aria-pressed': p === pose, onclick: () => { pose = p; drawPoses(); save(); } }, W[p])));
@@ -237,7 +236,7 @@ async function finder(it) {
   const { describe } = await import('./split.js'), who = body.sex === 'f' ? W.forWoman : W.forMan, base = it.names || it.split ? nameOf(it) : describe(it.shape, it.color, lang) || nameOf(it), shoe = it.cat === 'zapatos';
   const q = el('input', { id: 'q-text', value: `${base} ${who}`, maxLength: 120, oninput: () => set() }), a = (t, c) => el('a', { className: 'btn ' + c, target: '_blank', rel: 'noopener noreferrer' }, t), shop = a(W.findShop, 'main'), near = a(W.findNear, 'second');
   const set = () => { const t = encodeURIComponent(q.value.trim().slice(0, 120)); shop.href = `https://www.google.com/search?udm=28&q=${t}`; near.href = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(shoe ? W.shoeStore : W.clothStore)}`; }; set();
-  sheet(el('h2', {}, W.find), el('label', { htmlFor: 'q-text' }, W.findText, q), el('p', { className: 'soft', style: 'margin-top:8px' }, W.findTip), el('div', { className: 'acts' }, shop, near, el('button', { type: 'button', className: 'second', onclick: () => detail(it) }, W.back2)));
+  up = () => detail(it); sheet(el('h2', {}, W.find), el('label', { htmlFor: 'q-text' }, W.findText, q), el('p', { className: 'soft', style: 'margin-top:8px' }, W.findTip), el('div', { className: 'acts' }, shop, near));
 }
 
 // ------------------------------------------------------------------ armario
@@ -247,11 +246,13 @@ function drawCloset() {
   $('closet').replaceChildren(el('h2', {}, W.closet), el('button', { type: 'button', className: 'main', onclick: () => editor(null, cat) }, W.add), el('div', { className: 'bar' }, F.map(([k, n]) => el('button', { type: 'button', className: 'chip', 'aria-pressed': filter === k, onclick: () => { filter = k; drawCloset(); } }, n))),
     ...(l.length ? cats().filter((c) => l.some((i) => i.cat === c)).flatMap((c) => [el('h3', {}, catName(c)), el('div', { className: 'grid' }, l.filter((i) => i.cat === c).map((it) => el('button', { type: 'button', className: 'item', onclick: () => detail(it) }, el('div', { className: 'pic' }, el('span', { 'data-t': it.id, style: 'display:contents' }, picOf(it)), it.fav && icon(HEART)), el('b', {}, nameOf(it)), el('span', {}, [worn[c] === it.id ? W.wearing : null, it.origin === 'sample' ? W.sample : it.origin === 'web' ? W.web : W.own, it.buy ? W.buy : null, it.price].filter(Boolean).join(' · ')))))]) : [el('p', { className: 'soft', style: 'margin-top:16px' }, W.empty)]));
 }
-const sheet = (...k) => { const d = $('sheet'); d.replaceChildren(el('div', {}, ...k)); if (!d.open) d.showModal(); d.scrollTop = 0; }, shut = () => $('sheet').close();
+/** `up`: a qué pantalla vuelve el botón Atrás de la próxima hoja; si no se indica, la cierra. */
+let up = null, sheetBack = null;
+const sheet = (...k) => { const d = $('sheet'); sheetBack = up; up = null; d.replaceChildren(el('div', {}, el('button', { type: 'button', className: 'goback', onclick: back }, icon(LEFT), W.back2), ...k)); if (!d.open) d.showModal(); d.scrollTop = 0; deep(); }, shut = () => $('sheet').close();
 function detail(it) {
   const on = worn[it.cat] === it.id, row = (k, v) => v ? el('p', {}, el('b', {}, W[k] + ': '), v) : null, u = urlOf(it, true), link = /^https:\/\//i.test(it.link ?? '') ? it.link : null;
   sheet(el('h2', {}, nameOf(it)), u && el('img', { className: 'shot', src: u, alt: '' }), el('p', { className: 'soft', style: 'margin-top:10px' }, [it.origin === 'sample' ? W.sample : it.origin === 'web' ? W.web : W.own, it.fav && W.fav, it.buy && W.buy].filter(Boolean).join(' · ')), row('shop', it.shop), row('price', it.price), row('size', it.size), row('notes', it.notes), el('p', {}, fitText(it)), link && el('p', {}, el('a', { href: link, target: '_blank', rel: 'noopener noreferrer' }, W.open)),
-    el('div', { className: 'acts' }, el('button', { type: 'button', className: 'main', onclick: () => { cat = it.cat; shut(); go('mirror'); pick(on ? null : it.id); drawTabs(); } }, on ? W.takeoff : W.wear), it.shape !== 'flat' && el('button', { type: 'button', className: 'second', onclick: () => finder(it) }, W.find), el('button', { type: 'button', className: 'second', onclick: () => editor(it) }, W.edit), it.pic && !it.split && el('button', { type: 'button', className: 'second', id: 'f-wait', onclick: async (e) => { const b = e.currentTarget; b.disabled = true; try { if (await pieces(await readPhoto(it.pic, 1400), null, it.origin === 'web' ? 'web' : 'own', it, () => b.isConnected && $('sheet').open)) return; } catch { /* foto dañada */ } b.disabled = false; b.textContent = W.splitIt; toast('noPerson'); } }, W.splitIt), el('button', { type: 'button', className: 'second', onclick: shut }, W.close)));
+    el('div', { className: 'acts' }, el('button', { type: 'button', className: 'main', onclick: () => { cat = it.cat; shut(); go('mirror'); pick(on ? null : it.id); drawTabs(); } }, on ? W.takeoff : W.wear), it.shape !== 'flat' && el('button', { type: 'button', className: 'second', onclick: () => finder(it) }, W.find), el('button', { type: 'button', className: 'second', onclick: () => { up = () => detail(it); editor(it); } }, W.edit), it.pic && !it.split && el('button', { type: 'button', className: 'second', id: 'f-wait', onclick: async (e) => { const b = e.currentTarget; b.disabled = true; try { if (await pieces(await readPhoto(it.pic, 1400), null, it.origin === 'web' ? 'web' : 'own', it, () => b.isConnected && $('sheet').open)) return; } catch { /* foto dañada */ } b.disabled = false; b.textContent = W.splitIt; toast('noPerson'); } }, W.splitIt), el('button', { type: 'button', className: 'second', onclick: shut }, W.close)));
 }
 
 // ------------------------------------------------------------------ foto de la prenda
@@ -317,19 +318,20 @@ function editor(it, forCat, single) {
 }
 
 // ------------------------------------------------------------------ yo
+const skinHex = (i) => { const [b, t] = SKINS[i], [r, g, l] = { caucasian: [231, 196, 170], asian: [226, 190, 160], african: [122, 84, 64] }[b]; return '#' + new T.Color().setRGB(r / 255, g / 255, l / 255, T.SRGBColorSpace).multiply(new T.Color(t)).getHexString(); };
 function drawMe(msg) {
   const f = { ...body }, num = (k, lab, opt) => el('label', { htmlFor: 'b-' + k }, W[lab], el('input', { id: 'b-' + k, type: 'number', inputMode: 'decimal', step: 'any', value: f[k] || '', placeholder: opt ? W.optional : '', oninput: (e) => { f[k] = parseFloat(e.target.value) || 0; } }));
   const seg = (k, opts, draw) => { const box = el('div', { className: 'seg' }), re = () => box.replaceChildren(...opts.map((o) => draw(o, f[k] === o, () => { f[k] = o; re(); }))); re(); return box; }, sw = (c) => (o, on, set) => el('button', { type: 'button', className: 'sw', style: `background:${c(o)}`, 'aria-label': c(o), 'aria-pressed': on, onclick: set });
-  const skinCol = SKINS.map(([b, t]) => { const base = { caucasian: [231, 196, 170], asian: [226, 190, 160], african: [122, 84, 64] }[b], q = new T.Color(t); return '#' + new T.Color().setRGB(base[0] / 255, base[1] / 255, base[2] / 255, T.SRGBColorSpace).multiply(q).getHexString(); });
+  const skinCol = SKINS.map((_, i) => skinHex(i));
   const note = el('p', { className: 'soft', role: 'status' }, msg ?? (me?.result ? say('result', { c: Math.round(me.result.chest), w: Math.round(me.result.waist), h: Math.round(me.result.hips) }) : ''));
   const form = el('form', { onsubmit: async (e) => { e.preventDefault(); if (!(f.height >= 120 && f.height <= 220 && f.weight >= 30 && f.weight <= 200 && f.age >= 18 && f.age <= 90)) { note.textContent = W.badNumbers; return; } note.textContent = W.applying; await new Promise((r) => setTimeout(r, 40)); body = f; await store.set('body', body).catch(() => toast('saveFail')); await reshape(); const kg = me.result.litres * 1.01; toast('saved'); drawMe(Math.abs(kg - body.weight) > 3.5 ? say('offWeight', { k: Math.round(kg), g: body.weight }) : undefined); } },
     el('fieldset', {}, el('legend', {}, W.sex), seg('sex', ['m', 'f'], (o, on, set) => el('button', { type: 'button', className: 'chip', 'aria-pressed': on, onclick: set }, o === 'm' ? W.male : W.female))), el('div', { className: 'two' }, num('height', 'height'), num('weight', 'weight'), num('age', 'age'), num('chest', 'chest', 1), num('waist', 'waist', 1), num('hips', 'hips', 1)),
     el('label', { htmlFor: 'b-muscle' }, W.muscle, el('input', { id: 'b-muscle', type: 'range', min: 0.2, max: 1, step: 0.05, value: f.muscle, oninput: (e) => { f.muscle = +e.target.value; } })), !face && el('fieldset', {}, el('legend', {}, W.skin), seg('skin', SKINS.map((_, i) => i), sw((i) => skinCol[i]))),
     el('fieldset', {}, el('legend', {}, W.hair), el('label', { htmlFor: 'b-hair', 'aria-label': W.hair }, el('select', { id: 'b-hair', value: f.hair ?? '', onchange: (e) => { f.hair = e.target.value || null; } }, el('option', { value: '' }, W.bald), ...HAIR.map((h, i) => el('option', { value: h, selected: h === f.hair }, `${W.hair} ${i + 1}`))))), el('fieldset', {}, el('legend', {}, W.haircolor), seg('hairColor', HAIRC, sw((c) => c))), el('div', { className: 'acts' }, el('button', { type: 'submit', className: 'main' }, W.apply)), note);
   form.querySelector('#b-hair').value = f.hair ?? '';
-  const file = el('input', { id: 'face-file', type: 'file', accept: 'image/*', hidden: true, onchange: async () => { if (!file.files[0]) return; try { faceEditor(await readPhoto(file.files[0], 1400)); } catch { toast('badPhoto'); } } }); let sure = false;
+  const file = el('input', { id: 'face-file', type: 'file', accept: 'image/*', hidden: true, onchange: async () => { if (!file.files[0]) return; try { const c = await readPhoto(file.files[0], 1800); toast('wait_face'); const f = await seeFace(c); if (f) faceEditor(f.photo, f.pts); else faceEditor(await readPhoto(file.files[0], 1400)); } catch { toast('badPhoto'); } } }); let sure = false;
   const bk = el('input', { id: 'bk-file', type: 'file', accept: '.json,application/json', hidden: true, onchange: () => bk.files[0] && restore(bk.files[0]) });
-  $('me').replaceChildren(el('h2', {}, W.meTitle), el('p', { className: 'soft' }, store.persistent ? W.meIntro : W.noSave), form, el('h3', {}, W.face), el('p', { className: 'soft' }, W.faceTip), el('div', { className: 'acts' }, el('button', { type: 'button', className: face ? 'second' : 'main', onclick: () => file.click() }, W.facePick), face && el('button', { type: 'button', className: 'danger', onclick: async () => { face = null; faceMap = null; await store.set('face', null).catch(() => {}); await reshape(); drawMe(); } }, W.faceOff), file),
+  $('me').replaceChildren(el('h2', {}, W.meTitle), el('p', { className: 'soft' }, store.persistent ? W.meIntro : W.noSave), el('div', { className: 'call' }, el('div', {}, el('b', {}, W.photoMe), el('p', {}, W.photoMeTip)), el('button', { type: 'button', id: 'fromPhotos', className: 'main', onclick: () => photoMe() }, W.photoMeGo)), el('h3', {}, W.byHand), form, el('h3', {}, W.face), el('p', { className: 'soft' }, W.faceTip), el('div', { className: 'acts' }, el('button', { type: 'button', className: face ? 'second' : 'main', onclick: () => file.click() }, W.facePick), face && el('button', { type: 'button', className: 'danger', onclick: async () => { face = null; faceMap = null; await store.set('face', null).catch(() => {}); await reshape(); drawMe(); } }, W.faceOff), file),
     el('h3', {}, W.privacy), el('p', { className: 'soft' }, W.privacyText), el('div', { className: 'acts' }, el('button', { type: 'button', className: 'second', onclick: backup }, W.backup), el('button', { type: 'button', className: 'second', onclick: () => bk.click() }, W.restore), bk, el('button', { type: 'button', className: 'danger', onclick: async (e) => { if (!sure) { sure = true; e.target.textContent = W.wipeYes; e.target.before(el('p', { style: 'flex-basis:100%;margin:0' }, W.wipeSure)); return; } await store.wipe().catch(() => toast('saveFail')); body = { ...DEF }; face = null; faceMap = null; list = SAMPLES.map((s) => ({ ...s })); worn = { ...FIRST }; types = []; cat = 'camisa'; texCache.clear(); urls.forEach((u) => URL.revokeObjectURL(u)); urls.clear(); await reshape(); drawAll(); } }, W.wipe)), el('p', { className: 'soft', style: 'margin-top:20px' }, W.credits));
 }
 async function reshape() {
@@ -339,10 +341,37 @@ async function reshape() {
   if (face) { const c = document.createElement('canvas'), b = await createImageBitmap(face.photo); c.width = b.width; c.height = b.height; c.getContext('2d', { willReadFrequently: true }).drawImage(b, 0, 0); faceMap?.dispose(); faceMap = new T.CanvasTexture(await bakeFace(R, me, c, face.pts)); faceMap.flipY = false; faceMap.colorSpace = T.SRGBColorSpace; faceMap.anisotropy = 4; me.faceMap = faceMap; me.av.skinMat.map = faceMap; me.av.skinMat.needsUpdate = true; }
   await dress(); drawRail();
 }
-function faceEditor(photo) {
-  const pts = POINTS.map((p) => [...p.at]), box = el('div', { id: 'facebox' }, photo), lab = el('p', { className: 'tip', role: 'status', style: 'min-height:1.5em' });
+// ------------------------------------------------------------------ mi modelo desde mis fotos
+const seeFace = async (c) => { try { return await (await import('./scan.js')).findFace(c); } catch (e) { console.warn('cara', e.message); return null; } };
+function photoMe(keep) {
+  const f = keep ?? { sex: body.sex, height: body.height, weight: body.weight, age: body.age, pics: {} }, note = el('p', { id: 'p-note', className: 'soft', role: 'status' }), num = (k) => el('label', { htmlFor: 'p-' + k }, W[k], el('input', { id: 'p-' + k, type: 'number', inputMode: 'decimal', step: 'any', value: f[k] || '', oninput: (e) => { f[k] = parseFloat(e.target.value) || 0; } }));
+  const slot = (k, art) => { const img = el('div', { className: 'shotbox' }), put = () => img.replaceChildren(f.pics[k] ? el('img', { src: f.pics[k].toDataURL('image/jpeg', 0.7), alt: '' }) : icon(art)), file = el('input', { id: 'p-' + k, type: 'file', accept: 'image/*', hidden: true, onchange: async () => { if (!file.files[0]) return; try { f.pics[k] = await readPhoto(file.files[0], 1800); put(); b.textContent = W.change; note.textContent = ''; } catch { toast('badPhoto'); } } }), b = el('button', { type: 'button', className: 'second', onclick: () => file.click() }, f.pics[k] ? W.change : W.choose); put(); return el('div', { className: 'slot' }, img, el('b', {}, W['pic_' + k]), el('small', {}, W['tip_' + k]), b, file); };
+  const sexes = el('div', { className: 'seg' }), re = () => sexes.replaceChildren(...['m', 'f'].map((o) => el('button', { type: 'button', className: 'chip', 'aria-pressed': f.sex === o, onclick: () => { f.sex = o; re(); } }, o === 'm' ? W.male : W.female))); re();
+  const run = el('button', { type: 'button', className: 'main', onclick: async () => {
+    if (!(f.height >= 120 && f.height <= 220 && f.weight >= 30 && f.weight <= 200 && f.age >= 18 && f.age <= 90)) { note.textContent = W.badNumbers; return; } if (!f.pics.front) { note.textContent = W.needFront; return; }
+    run.disabled = true; const alive = () => run.isConnected && $('sheet').open, step = (k) => { note.textContent = W['wait_' + k]; }; step('load'); await new Promise((r) => setTimeout(r, 40));
+    try {
+      const { measure } = await import('./scan.js'), base = { ...body, sex: f.sex, height: f.height, weight: f.weight, age: f.age, chest: 0, waist: 0, hips: 0, mix: 'mixed' }, m = await measure({ front: f.pics.front, side: f.pics.side, weight: f.weight, gaugeOf: (w) => me.solve({ ...base, weight: w }).result }, step);
+      if (!alive()) return; if (m.error) { note.textContent = (m.side ? W.pic_side + ': ' : '') + W['err_' + m.error]; run.disabled = false; return; }
+      step('face'); const own = f.pics.face ? await seeFace(f.pics.face) : null, found = own ?? await seeFace(f.pics.front); if (alive()) measured(f, m, found ?? (f.pics.face ? { photo: f.pics.face } : null));
+    } catch (e) { console.error(e); note.textContent = W.failScan; run.disabled = false; }
+  } }, W.photoMeRun);
+  sheet(el('h2', {}, W.photoMe), el('p', { className: 'soft' }, W.photoMePrivate), el('div', { className: 'slots' }, slot('front', 'M12 3a2 2 0 1 0 0 4 2 2 0 0 0 0-4M8 21l1-7-2-1V9h10v4l-2 1 1 7M12 15v6'), slot('side', 'M12 3a2 2 0 1 0 0 4 2 2 0 0 0 0-4M10 9h4v5l-1 7h-2l-1-7z'), slot('face', 'M12 3c-4 0-6 3-6 7 0 5 3 11 6 11s6-6 6-11c0-4-2-7-6-7M9.500 11h.01M14.500 11h.01M10 16h4')), el('div', { className: 'two', style: 'margin:14px 0' }, num('height'), num('weight'), num('age')), sexes, note, el('div', { className: 'acts', style: 'margin-top:12px' }, run));
+}
+function measured(f, m, found) {
+  const v = { chest: m.chest, waist: m.waist, hips: m.hips }, num = (k) => el('label', { htmlFor: 'q-' + k }, W[k], el('input', { id: 'q-' + k, type: 'number', inputMode: 'decimal', step: 'any', value: v[k], oninput: (e) => { v[k] = parseFloat(e.target.value) || 0; } }));
+  const use = el('button', { type: 'button', className: 'main', onclick: async () => {
+    use.disabled = true; use.textContent = W.applying; await new Promise((r) => setTimeout(r, 40)); let skin = body.skin;
+    if (m.skin) { const { lab } = await import('./split.js'), q = lab(...m.skin.map(Math.round)); let d = 1e9; SKINS.forEach((_, i) => { const p = lab(...[16, 8, 0].map((b) => (parseInt(skinHex(i).slice(1), 16) >> b) & 255)), e = Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]); if (e < d) { d = e; skin = i; } }); }
+    body = { ...body, sex: f.sex, height: f.height, weight: f.weight, age: f.age, ...v, skin }; await store.set('body', body).catch(() => toast('saveFail')); await reshape();
+    if (found) { up = () => { shut(); drawAll(); }; faceEditor(found.photo, found.pts); } else { shut(); yawTo = 0; go('mirror'); drawAll(); toast('saved'); }
+  } }, found ? W.nextFace : W.useModel);
+  up = () => photoMe(f); sheet(el('h2', {}, W.measured), el('p', { className: 'soft' }, m.side ? W.measuredTip : W.measuredTip1), el('div', { className: 'two' }, num('chest'), num('waist'), num('hips')), !found && el('p', { className: 'soft', style: 'margin-top:12px' }, W.noFace), el('div', { className: 'acts', style: 'margin-top:14px' }, use));
+}
+function faceEditor(photo, found) {
+  const pts = found ? found.map((p) => [...p]) : POINTS.map((p) => [...p.at]), box = el('div', { id: 'facebox' }, photo), lab = el('p', { className: 'tip', role: 'status', style: 'min-height:1.5em' });
   // empieza con una cara centrada, según la forma de la foto
-  const a = photo.width / photo.height; pts.forEach((p) => { if (a > 0.8) p[0] = 0.5 + (p[0] - 0.5) * 0.8 / a; });
+  const a = photo.width / photo.height; if (!found) pts.forEach((p) => { if (a > 0.8) p[0] = 0.5 + (p[0] - 0.5) * 0.8 / a; });
   POINTS.forEach((p, i) => { const b = el('button', { type: 'button', 'aria-label': W[p.id] }), put = () => { b.style.left = pts[i][0] * 100 + '%'; b.style.top = pts[i][1] * 100 + '%'; }; put();
     const mv = (x, y) => { pts[i] = [Math.min(1, Math.max(0, x)), Math.min(1, Math.max(0, y))]; put(); }; let off = null;
     b.addEventListener('pointerdown', (e) => { b.setPointerCapture(e.pointerId); const r = box.getBoundingClientRect(); off = [pts[i][0] - (e.clientX - r.left) / r.width, pts[i][1] - (e.clientY - r.top) / r.height]; lab.textContent = W[p.id]; }); b.addEventListener('pointermove', (e) => { if (!off) return; const r = box.getBoundingClientRect(); mv((e.clientX - r.left) / r.width + off[0], (e.clientY - r.top) / r.height + off[1]); }); for (const k of ['pointerup', 'pointercancel']) b.addEventListener(k, () => { off = null; });
@@ -355,7 +384,7 @@ function faceEditor(photo) {
       await store.set('face', face).catch(() => toast('saveFail')); await reshape(); cat = 'gorra'; delete worn.gorra; await dress(); shut(); zoomTo = 1; yawTo = 0; go('mirror'); drawAll(); toast('saved');
     } catch (e) { console.error(e); toast('badPhoto'); shut(); }
   } }, W.faceUse);
-  sheet(el('h2', {}, W.face), el('p', {}, W.facePlace), box, lab, el('div', { className: 'acts' }, useB, el('button', { type: 'button', className: 'second', onclick: shut }, W.cancel)));
+  sheet(el('h2', {}, W.face), el('p', {}, found ? W.faceCheck : W.facePlace), box, lab, el('div', { className: 'acts' }, useB, el('button', { type: 'button', className: 'second', onclick: shut }, W.cancel)));
 }
 
 // ------------------------------------------------------------------ copia de seguridad
@@ -379,8 +408,14 @@ async function restore(f) {
 }
 
 // ------------------------------------------------------------------ navegación e inicio
-function go(p) { page = p; $('app').dataset.page = p; for (const k of ['mirror', 'closet', 'me']) $(k).hidden = k !== p; $('outfit').hidden = p !== 'outfit'; if (p === 'outfit') { yawTo = 0; zoomTo = 0; drawOutfit(); } if (p === 'closet') drawCloset(); if (p === 'me') drawMe(); if (p === 'mirror') { drawTabs(); drawRail(); } $('nav').replaceChildren(...['mirror', 'outfit', 'closet', 'me'].map((k) => el('button', { type: 'button', 'aria-current': k === p ? 'page' : undefined, onclick: () => go(k) }, W[k]))); }
-function drawAll() { document.documentElement.lang = lang; document.title = W.app; $('brand').textContent = W.app; if (DRAFT) { document.title += ' DRAFT'; $('brand').append(el('small', {}, 'DRAFT')); } $('bootName').textContent = W.app; $('lang').textContent = W.lang; $('hint').textContent = W.hint; $('prev').setAttribute('aria-label', W.prev); $('next').setAttribute('aria-label', W.next); $('oBack').setAttribute('aria-label', W.close); $('oTurn').setAttribute('aria-label', W.turn); drawViews(); drawPoses(); go(page); }
+const LEFT = 'M15 5l-7 7 7 7'; let trail = [], sentinel = false;
+/** Atrás: primero la hoja abierta, luego la pantalla anterior. También responde al gesto o botón de atrás del teléfono. */
+function back() { if ($('sheet').open) { const b = sheetBack; sheetBack = null; if (b) b(); else shut(); return; } if (page !== 'mirror') { const p = trail.pop() ?? 'mirror'; go(p, true); } }
+const isDeep = () => $('sheet').open || page !== 'mirror';
+function deep() { if (sentinel || !isDeep()) return; try { history.pushState({ atras: 1 }, ''); sentinel = true; } catch { /* sin historial */ } }
+addEventListener('popstate', () => { sentinel = false; if (isDeep()) { back(); deep(); } });
+function go(p, returning) { if (p !== page && !returning) { if (p === 'mirror') trail = []; else trail.push(page); } page = p; deep(); $('app').dataset.page = p; for (const k of ['mirror', 'closet', 'me']) $(k).hidden = k !== p; $('outfit').hidden = p !== 'outfit'; if (p === 'outfit') { yawTo = 0; zoomTo = 0; drawOutfit(); } if (p === 'closet') drawCloset(); if (p === 'me') drawMe(); if (p === 'mirror') { drawTabs(); drawRail(); } $('nav').replaceChildren(...['mirror', 'outfit', 'closet', 'me'].map((k) => el('button', { type: 'button', 'aria-current': k === p ? 'page' : undefined, onclick: () => go(k) }, W[k]))); }
+function drawAll() { document.documentElement.lang = lang; document.title = W.app; $('brand').textContent = W.app; $('back').replaceChildren(icon(LEFT), W.back2); $('back').onclick = back; if (DRAFT) { document.title += ' DRAFT'; $('brand').append(el('small', {}, 'DRAFT')); } $('bootName').textContent = W.app; $('lang').textContent = W.lang; $('hint').textContent = W.hint; $('prev').setAttribute('aria-label', W.prev); $('next').setAttribute('aria-label', W.next); $('oBack').setAttribute('aria-label', W.back2); $('oTurn').setAttribute('aria-label', W.turn); drawViews(); drawPoses(); go(page); }
 /** Los datos 3D viajan como texto; aquí vuelven a ser bytes. */
 let got = 0; const files = async (u) => { if (u.endsWith('.gz')) { const r = await fetch(u + '.json'); if (!r.ok) throw new Error(u); const s = atob(await r.json()), b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); got++; $('bar').value = Math.min(0.9, 0.1 + got * 0.09); return b.buffer; } const r = await fetch(u); if (!r.ok) throw new Error(u); return r.arrayBuffer(); };
 async function start() {
